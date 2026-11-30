@@ -4,7 +4,7 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { extractCompanyWithLocalAI } from "@/lib/ocr/local-ai";
 import { recordAuditLog } from "@/lib/security/audit";
 
-const ALLOWED_MIMES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10MB
 
 export async function POST(request: Request) {
@@ -29,9 +29,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "يرجى إرفاق ملف سجل تجاري أو عقد تأسيس." }, { status: 400 });
     }
 
-    if (!ALLOWED_MIMES.has(file.type)) {
+    const fileName = file.name.toLowerCase();
+    const isOldWordDocument = fileName.endsWith(".doc") || file.type === "application/msword";
+    if (isOldWordDocument) {
       return NextResponse.json(
-        { error: "نوع الملف غير مدعوم. المسموح فقط: PDF, JPG, PNG, WebP." },
+        { error: "ملفات Word القديمة (.doc) غير مدعومة. يرجى حفظ الملف بصيغة .docx أو PDF ثم إعادة رفعه." },
+        { status: 400 }
+      );
+    }
+
+    const isDocx = fileName.endsWith(".docx") || file.type === DOCX_MIME_TYPE;
+    const isPdf = file.type === "application/pdf" || fileName.endsWith(".pdf");
+    const isImage = file.type.startsWith("image/");
+    if (!isDocx && !isPdf && !isImage) {
+      return NextResponse.json(
+        { error: "نوع الملف غير مدعوم. المسموح: الصور وPDF وملفات Word بصيغة .docx." },
         { status: 400 }
       );
     }
@@ -48,7 +60,7 @@ export async function POST(request: Request) {
 
     const { data, modeUsed } = await extractCompanyWithLocalAI({
       buffer,
-      mimeType: file.type,
+      mimeType: isDocx ? DOCX_MIME_TYPE : isPdf ? "application/pdf" : file.type,
     });
 
     await recordAuditLog({
