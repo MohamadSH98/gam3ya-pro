@@ -1,0 +1,107 @@
+import Link from "next/link";
+import { Building2, FilePlus2, FileText, ShieldCheck } from "lucide-react";
+import { getAuthenticatedContext } from "@/lib/supabase/server";
+import { checkFirmAssemblyQuota } from "@/lib/billing/quota";
+
+export default async function DashboardHomePage() {
+  const auth = await getAuthenticatedContext();
+  if (!auth) return null;
+
+  const [companiesCountRes, assembliesCountRes, recentLogsRes, quota] = await Promise.all([
+    auth.supabase.from("companies").select("id", { count: "exact", head: true }),
+    auth.supabase.from("assemblies").select("id", { count: "exact", head: true }),
+    auth.supabase
+      .from("audit_logs")
+      .select("id, action, entity_type, created_at, ip_address")
+      .order("created_at", { ascending: false })
+      .limit(8),
+    checkFirmAssemblyQuota(auth.supabase, auth.profile.firm_id),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">لوحة التحكم القانونية</h1>
+          <p className="text-sm text-slate-500">متوافقة مع قانون 159/1981 وتعديلات نوفمبر 2026 وقانون الاستثمار 72/2017</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/companies/new"
+            className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold flex items-center gap-2"
+          >
+            <Building2 className="w-4 h-4 text-amber-600" />
+            <span>إضافة شركة (أو قراءة بـ Local AI)</span>
+          </Link>
+          <Link
+            href="/assemblies/new"
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-extrabold flex items-center gap-2"
+          >
+            <FilePlus2 className="w-4 h-4" />
+            <span>إنشاء جمعية غير عادية</span>
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p className="text-xs font-bold text-slate-500">الشركات المسجلة بالمكتب</p>
+          <p className="text-3xl font-extrabold text-slate-900 mt-2">{companiesCountRes.count ?? 0}</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p className="text-xs font-bold text-slate-500">الجمعيات المولدة</p>
+          <p className="text-3xl font-extrabold text-slate-900 mt-2">{assembliesCountRes.count ?? 0}</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p className="text-xs font-bold text-slate-500">الباقة الحالية ({quota.planName})</p>
+          <p className="text-xl font-extrabold text-amber-600 mt-2">
+            {quota.maxAllowed === null
+              ? `${quota.usedThisMonth} / غير محدود`
+              : `${quota.usedThisMonth} / ${quota.maxAllowed} جمعيات هذا الشهر`}
+          </p>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-emerald-600" />
+            آخر عمليات الأمان والتوثيق (Audit Log)
+          </h2>
+          <Link href="/audit-logs" className="text-xs font-bold text-amber-600 hover:underline">
+            عرض السجل بالكامل
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                <th className="py-2 text-start">العملية</th>
+                <th className="py-2 text-start">الكيان</th>
+                <th className="py-2 text-start">عنوان IP</th>
+                <th className="py-2 text-start">التوقيت</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(recentLogsRes.data || []).map((log) => (
+                <tr key={log.id}>
+                  <td className="py-2.5 font-bold text-slate-800">{log.action}</td>
+                  <td className="py-2.5 text-slate-600">{log.entity_type || "-"}</td>
+                  <td className="py-2.5 text-slate-500 font-mono text-xs" dir="ltr">{log.ip_address || "-"}</td>
+                  <td className="py-2.5 text-slate-500 text-xs">{new Date(log.created_at).toLocaleString("ar-EG")}</td>
+                </tr>
+              ))}
+              {(!recentLogsRes.data || recentLogsRes.data.length === 0) && (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center text-slate-400">
+                    لا توجد عمليات مسجلة بعد.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

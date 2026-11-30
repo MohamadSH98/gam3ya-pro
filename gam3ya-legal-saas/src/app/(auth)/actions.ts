@@ -1,0 +1,93 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+
+const LoginSchema = z.object({
+  email: z.string().email("يرجى إدخال بريد إلكتروني صحيح"),
+  password: z.string().min(8, "كلمة المرور يجب ألا تقل عن 8 أحرف"),
+});
+
+const RegisterSchema = z.object({
+  firm_name: z.string().min(3, "يرجى إدخال اسم المكتب القانوني"),
+  owner_name: z.string().min(3, "يرجى إدخال اسم المحامي المسؤول"),
+  phone: z.string().optional(),
+  email: z.string().email("يرجى إدخال بريد إلكتروني صحيح"),
+  password: z.string().min(10, "كلمة المرور يجب ألا تقل عن 10 أحرف لحماية بيانات المكتب"),
+});
+
+export async function loginAction(_prev: { error?: string } | null, formData: FormData) {
+  const hdrs = await headers();
+  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const rl = await checkRateLimit("auth", `login:${ip}`);
+  if (!rl.success) {
+    return { error: "تم تجاوز محاولات تسجيل الدخول المسموحة. يرجى الانتظار 15 دقيقة." };
+  }
+
+  const parsed = LoginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message || "بيانات الدخول غير صالحة" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  if (error) {
+    return { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة." };
+  }
+
+  redirect("/");
+}
+
+export async function registerFirmAction(_prev: { error?: string } | null, formData: FormData) {
+  const hdrs = await headers();
+  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const rl = await checkRateLimit("auth", `register:${ip}`);
+  if (!rl.success) {
+    return { error: "محاولات تسجيل كثيرة. يرجى المحاولة لاحقاً." };
+  }
+
+  const parsed = RegisterSchema.safeParse({
+    firm_name: formData.get("firm_name"),
+    owner_name: formData.get("owner_name"),
+    phone: formData.get("phone") || undefined,
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message || "يرجى استيفاء البيانات المطلوبة" };
+  }
+
+  const supabase = await createClient();
+  const { error: signUpErr } = await supabase.auth.signUp({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  if (signUpErr) {
+    return { error: signUpErr.message };
+  }
+
+  const { error: rpcErr } = await supabase.rpc("register_new_firm", {
+    p_firm_name: parsed.data.firm_name,
+    p_owner_name: parsed.data.owner_name,
+    p_phone: parsed.data.phone ?? null,
+  });
+
+  if (rpcErr) {
+    return { error: "تم إنشاء الحساب ولكن تعذر ربط المكتب. تأكد من تعطيل تأكيد البريد أو تأكيد بريدك ثم سجل الدخول." };
+  }
+
+  redirect("/");
+}
+
+export async function logoutAction() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}

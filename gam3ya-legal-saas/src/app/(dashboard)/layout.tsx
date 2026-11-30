@@ -1,0 +1,29 @@
+import { redirect } from "next/navigation";
+import { getAuthenticatedContext } from "@/lib/supabase/server";
+import { Sidebar } from "@/components/Sidebar";
+
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const auth = await getAuthenticatedContext();
+  if (!auth) {
+    redirect("/login");
+  }
+
+  const { data: firm } = await auth.supabase
+    .from("firms")
+    .select("name")
+    .eq("id", auth.profile.firm_id)
+    .single();
+
+  return (
+    <div className="min-h-screen flex bg-slate-50">
+      <Sidebar
+        firmName={firm?.name || "مكتب المحاماة"}
+        userName={auth.profile.full_name}
+        role={auth.profile.role}
+      />
+      <main className="flex-1 min-w-0 p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        {children}
+      </main>
+    </div>
+  );
+}
