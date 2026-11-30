@@ -42,16 +42,25 @@ const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordproces
 
 function parseStrictJsonFromLlm(rawText: string): unknown {
   const cleaned = rawText
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```\s*$/i, "")
+    .replace(/```json\s*/gi, "")
+    .replace(/```/g, "")
     .trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end === -1) {
-    throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start === -1 || end === -1) {
+      throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+    }
+
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {
+      throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+    }
   }
-  return JSON.parse(cleaned.slice(start, end + 1));
 }
 
 async function extractDocxText(buffer: Buffer): Promise<string> {
@@ -147,7 +156,8 @@ async function extractWithGemini(params: {
       system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: userParts }],
       generationConfig: {
-        temperature: 0.05,
+        temperature: 0.1,
+        maxOutputTokens: 8192,
         responseMimeType: "application/json",
       },
     });
@@ -180,52 +190,72 @@ async function extractWithGemini(params: {
       }
     }
 
-    let res = await requestModel(model);
-    if (res.status === 429 || res.status === 503) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      res = await requestModel(model);
-    }
-
+    const attemptedModels = new Set<string>();
     const failureStatuses: number[] = [];
-    if (!res.ok) {
-      failureStatuses.push(res.status);
-      if (![404, 429, 503].includes(res.status)) {
-        throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
+    let lastModelError: Error | undefined;
+    let modelsToTry = [model];
+    let fallbackModelsAdded = false;
+
+    for (let index = 0; index < modelsToTry.length; index += 1) {
+      const currentModel = modelsToTry[index];
+      attemptedModels.add(currentModel.toLowerCase());
+
+      let res = await requestModel(currentModel);
+      if (index === 0 && (res.status === 429 || res.status === 503)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        res = await requestModel(currentModel);
       }
 
-      availableModels ||= await getAvailableGeminiModels(apiKey, controller.signal);
-      const attemptedModels = new Set([model.toLowerCase()]);
-      const fallbackModels = prioritizeFallbackModels(availableModels)
-        .filter((name) => {
-          const normalizedName = name.toLowerCase();
-          if (attemptedModels.has(normalizedName)) return false;
-          attemptedModels.add(normalizedName);
-          return true;
-        })
-        .slice(0, 5);
-
-      for (const fallbackModel of fallbackModels) {
-        res = await requestModel(fallbackModel);
-        if (res.ok) break;
+      if (!res.ok) {
         failureStatuses.push(res.status);
+        if (index === 0 && ![404, 429, 503].includes(res.status)) {
+          throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
+        }
+      } else {
+        const payload = (await res.json()) as {
+          candidates?: Array<{
+            finishReason?: string;
+            content?: { parts?: Array<{ thought?: boolean; text?: string }> };
+          }>;
+        };
+        const candidate = payload.candidates?.[0];
+
+        if (candidate?.finishReason === "MAX_TOKENS") {
+          lastModelError = new Error("انتهى حد الإخراج قبل اكتمال بيانات JSON.");
+        } else {
+          const rawText = candidate?.content?.parts
+            ?.filter((part) => part.thought !== true && typeof part.text === "string")
+            .map((part) => part.text)
+            .join("") || "";
+          try {
+            const parsedJson = parseStrictJsonFromLlm(rawText);
+            const validated = ExtractedCompanySchema.parse(parsedJson);
+            return { data: validated, modeUsed: "gemini-cloud" };
+          } catch (error) {
+            lastModelError =
+              error instanceof Error ? error : new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+          }
+        }
+      }
+
+      if (!fallbackModelsAdded) {
+        availableModels ||= await getAvailableGeminiModels(apiKey, controller.signal);
+        const fallbackModels = prioritizeFallbackModels(availableModels)
+          .filter((name) => !attemptedModels.has(name.toLowerCase()))
+          .slice(0, 5);
+        modelsToTry = [...modelsToTry, ...fallbackModels];
+        fallbackModelsAdded = true;
       }
     }
 
-    if (!res.ok) {
-      if (failureStatuses.length > 0 && failureStatuses.every((status) => status === 429 || status === 503)) {
-        throw new Error(GEMINI_BUSY_MESSAGE);
-      }
-      throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
+    if (lastModelError) {
+      throw lastModelError;
     }
-
-    const payload = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const parsedJson = parseStrictJsonFromLlm(rawText);
-    const validated = ExtractedCompanySchema.parse(parsedJson);
-
-    return { data: validated, modeUsed: "gemini-cloud" };
+    if (failureStatuses.length > 0 && failureStatuses.every((status) => status === 429 || status === 503)) {
+      throw new Error(GEMINI_BUSY_MESSAGE);
+    }
+    const lastStatus = failureStatuses[failureStatuses.length - 1];
+    throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${lastStatus}).`);
   } finally {
     clearTimeout(timeout);
   }

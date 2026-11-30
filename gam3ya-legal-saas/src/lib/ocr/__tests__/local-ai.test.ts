@@ -62,6 +62,61 @@ describe("Gemini OCR model selection and fallback", () => {
     ]);
   });
 
+  it("requests JSON with sufficient output tokens and ignores thinking parts", async () => {
+    vi.stubEnv("GEMINI_MODEL", "primary-model");
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
+      const request = JSON.parse(String(init?.body));
+      expect(request.generationConfig).toEqual({
+        temperature: 0.1,
+        maxOutputTokens: 8192,
+        responseMimeType: "application/json",
+      });
+      return new Response(
+        JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [
+                { thought: true, text: '{"name_ar":"incorrect"}' },
+                { text: '```json\n{"name_ar":' },
+                { text: '"الشركة"}\n```' },
+              ],
+            },
+          }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" });
+
+    expect(result.data.name_ar).toBe("الشركة");
+  });
+
+  it.each([
+    ["unparseable JSON", { content: { parts: [{ text: "not JSON" }] } }],
+    ["empty JSON", { content: { parts: [{ text: "  " }] } }],
+    ["MAX_TOKENS", { finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"name_ar":"' }] } }],
+  ])("tries a fallback model after %s", async (_failure, candidate) => {
+    vi.stubEnv("GEMINI_MODEL", "primary-model");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/models?")) return modelsResponse(["flash-lite-live"]);
+      if (url.endsWith("/primary-model:generateContent")) {
+        return new Response(JSON.stringify({ candidates: [candidate] }), { status: 200 });
+      }
+      return geminiResponse();
+    });
+
+    await expect(
+      extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" })
+    ).resolves.toMatchObject({ data: { name_ar: "" }, modeUsed: "gemini-cloud" });
+
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith(":generateContent"))).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/models/primary-model:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/flash-lite-live:generateContent",
+    ]);
+  });
+
   it("tries fallback models in priority order and stops when one succeeds", async () => {
     vi.stubEnv("GEMINI_MODEL", "models/primary-model");
     vi.mocked(fetch).mockImplementation(async (input) => {
