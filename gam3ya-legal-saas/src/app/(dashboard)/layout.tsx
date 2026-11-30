@@ -15,13 +15,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
     .single();
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
       <Sidebar
         firmName={firm?.name || "مكتب المحاماة"}
         userName={auth.profile.full_name}
         role={auth.profile.role}
       />
-      <main className="flex-1 min-w-0 p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
         {children}
       </main>
     </div>
