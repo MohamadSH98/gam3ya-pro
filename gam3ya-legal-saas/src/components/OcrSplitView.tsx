@@ -24,15 +24,10 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     return () => URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function extractFile(file: File) {
     setError(null);
     setNotes([]);
     setModeUsed(null);
-    setPreviewFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-
     setLoading(true);
     try {
       const fd = new FormData();
@@ -51,6 +46,14 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPreviewFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    await extractFile(file);
   }
 
   const isImage = previewFile?.type.startsWith("image/") || false;
@@ -89,7 +92,21 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         </div>
       )}
 
-      {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">{error}</div>}
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          <p>{error}</p>
+          {previewFile && (
+            <button
+              type="button"
+              onClick={() => void extractFile(previewFile)}
+              disabled={loading}
+              className="mt-2 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs font-bold hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              إعادة محاولة القراءة
+            </button>
+          )}
+        </div>
+      )}
 
       {notes.length > 0 && (
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">

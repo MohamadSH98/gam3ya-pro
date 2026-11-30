@@ -3,9 +3,9 @@ import { extractCompanyWithLocalAI } from "../local-ai";
 
 function geminiResponse(status = 200): Response {
   return new Response(
-    JSON.stringify({
+    JSON.stringify(status === 200 ? {
       candidates: [{ content: { parts: [{ text: "{}" }] } }],
-    }),
+    } : { error: { message: "RAW GEMINI ERROR DETAILS" } }),
     { status }
   );
 }
@@ -34,6 +34,7 @@ describe("Gemini OCR model selection and fallback", () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("uses the first eligible Hydrogen model when no model is configured", async () => {
@@ -89,9 +90,9 @@ describe("Gemini OCR model selection and fallback", () => {
       .filter((url) => url.endsWith(":generateContent"));
     expect(modelUrls).toEqual([
       "https://generativelanguage.googleapis.com/v1beta/models/primary-model:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/flash-lite-live:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/hydrogen-live:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/argon-live:generateContent",
-      "https://generativelanguage.googleapis.com/v1beta/models/flash-lite-live:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/carbon-live:generateContent",
     ]);
   });
@@ -99,6 +100,7 @@ describe("Gemini OCR model selection and fallback", () => {
   it("returns the Arabic busy message after retries and fallback models are exhausted", async () => {
     vi.stubEnv("GEMINI_MODEL", "primary-model");
     vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     vi.mocked(fetch).mockImplementation(async (input) => {
       if (String(input).includes("/models?")) {
         return modelsResponse(["hydrogen-live", "argon-live", "flash-lite-live", "carbon-live", "pro-live"]);
@@ -111,19 +113,44 @@ describe("Gemini OCR model selection and fallback", () => {
       mimeType: "image/png",
     });
     const expectedRejection = expect(extraction).rejects.toThrow(
-      "سيرفر القراءة الذكية مزدحم مؤقتاً، يرجى المحاولة مرة أخرى بعد ثوانٍ قليلة."
+      "سيرفر القراءة الذكية مزدحم مؤقتاً، اضغط إعادة المحاولة بعد ثوانٍ قليلة أو أدخل البيانات يدوياً."
     );
     await vi.runAllTimersAsync();
     await expectedRejection;
 
-    const modelUrls = vi
-      .mocked(fetch)
-      .mock.calls.map(([url]) => String(url))
+    const calls = vi.mocked(fetch).mock.calls;
+    const modelUrls = calls.map(([url]) => String(url))
       .filter((url) => url.endsWith(":generateContent"));
-    expect(modelUrls).toHaveLength(10);
+    expect(modelUrls).toHaveLength(7);
     expect(modelUrls.slice(0, 2)).toEqual([
       "https://generativelanguage.googleapis.com/v1beta/models/primary-model:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/primary-model:generateContent",
     ]);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 1000);
+    await expect(extraction).rejects.not.toThrow("RAW GEMINI ERROR DETAILS");
+  });
+
+  it("tries no more than five untried fallback models", async () => {
+    vi.stubEnv("GEMINI_MODEL", "primary-model");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) {
+        return modelsResponse([
+          "flash-lite-a",
+          "hydrogen-a",
+          "argon-a",
+          "flash-a",
+          "carbon-a",
+          "pro-a",
+          "unranked-model",
+        ]);
+      }
+      return geminiResponse(404);
+    });
+
+    await expect(
+      extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" })
+    ).rejects.toThrow("HTTP 404");
+
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(":generateContent"))).toHaveLength(6);
   });
 });

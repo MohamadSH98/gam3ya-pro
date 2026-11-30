@@ -70,7 +70,8 @@ type GeminiModel = {
 };
 
 const EXCLUDED_GEMINI_MODEL_TYPES = /(embedding|tts|image|audio|aqa|robotics)/i;
-const GEMINI_BUSY_MESSAGE = "سيرفر القراءة الذكية مزدحم مؤقتاً، يرجى المحاولة مرة أخرى بعد ثوانٍ قليلة.";
+const GEMINI_BUSY_MESSAGE =
+  "سيرفر القراءة الذكية مزدحم مؤقتاً، اضغط إعادة المحاولة بعد ثوانٍ قليلة أو أدخل البيانات يدوياً.";
 
 function eligibleGeminiModels(models: GeminiModel[]): Array<{ name: string }> {
   return models.flatMap((model) => {
@@ -86,22 +87,14 @@ function eligibleGeminiModels(models: GeminiModel[]): Array<{ name: string }> {
   });
 }
 
-function selectHydrogenModel(models: GeminiModel[]): string {
-  const hydrogen = eligibleGeminiModels(models).find(({ name }) => name.toLowerCase().includes("hydrogen"));
-  if (!hydrogen) {
-    throw new Error("لم يعثر Gemini API على نموذج Hydrogen متاح يدعم generateContent.");
-  }
-  return hydrogen.name;
-}
-
 function prioritizeFallbackModels(models: GeminiModel[]): string[] {
   const eligible = eligibleGeminiModels(models);
   const groups = [
-    eligible.filter(({ name }) => name.toLowerCase().includes("hydrogen")),
-    eligible.filter(({ name }) => /argon|flash-lite/i.test(name)),
-    eligible.filter(({ name }) => /carbon|flash|pro/i.test(name)),
+    eligible.filter(({ name }) => /flash-lite/i.test(name)),
+    eligible.filter(({ name }) => /hydrogen|argon/i.test(name)),
+    eligible.filter(({ name }) => /flash|carbon|pro/i.test(name) && !/flash-lite/i.test(name)),
   ];
-  return groups.flatMap((group) => group.map(({ name }) => name));
+  return [...new Set(groups.flatMap((group) => group.map(({ name }) => name)))];
 }
 
 async function getAvailableGeminiModels(apiKey: string, signal: AbortSignal): Promise<GeminiModel[]> {
@@ -110,8 +103,7 @@ async function getAvailableGeminiModels(apiKey: string, signal: AbortSignal): Pr
     { signal }
   );
   if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(`تعذر جلب نماذج Gemini المتاحة (HTTP ${res.status}): ${errBody.slice(0, 180)}`);
+    throw new Error(`تعذر جلب نماذج Gemini المتاحة (HTTP ${res.status}).`);
   }
 
   const payload = (await res.json()) as { models?: GeminiModel[] };
@@ -160,40 +152,48 @@ async function extractWithGemini(params: {
       },
     });
 
-    const requestModel = async (modelName: string) => {
-      const sendRequest = () =>
-        fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: controller.signal,
-            body,
-          }
-        );
+    const requestModel = (modelName: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          signal: controller.signal,
+          body,
+        }
+      );
 
-      let response = await sendRequest();
-      if (response.status === 429 || response.status === 503) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        response = await sendRequest();
+    let availableModels: GeminiModel[] | undefined;
+    let model = configuredModel;
+    if (!model) {
+      availableModels = await getAvailableGeminiModels(apiKey, controller.signal);
+      const eligible = eligibleGeminiModels(availableModels);
+      model =
+        eligible.find(({ name }) => name.toLowerCase().includes("hydrogen"))?.name ||
+        prioritizeFallbackModels(availableModels)[0] ||
+        "";
+      if (!model) {
+        throw new Error("لم يعثر Gemini API على نموذج متاح يدعم generateContent.");
       }
-      return response;
-    };
+    }
 
-    const model = configuredModel || selectHydrogenModel(await getAvailableGeminiModels(apiKey, controller.signal));
     let res = await requestModel(model);
-    let lastErrorBody = "";
+    if (res.status === 429 || res.status === 503) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      res = await requestModel(model);
+    }
 
+    const failureStatuses: number[] = [];
     if (!res.ok) {
-      lastErrorBody = await res.text();
+      failureStatuses.push(res.status);
       if (![404, 429, 503].includes(res.status)) {
-        throw new Error(`فشل الاتصال بـ Gemini API (HTTP ${res.status}): ${lastErrorBody.slice(0, 180)}`);
+        throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
       }
 
-      const availableModels = await getAvailableGeminiModels(apiKey, controller.signal);
+      availableModels ||= await getAvailableGeminiModels(apiKey, controller.signal);
       const attemptedModels = new Set([model.toLowerCase()]);
       const fallbackModels = prioritizeFallbackModels(availableModels)
         .filter((name) => {
@@ -202,20 +202,20 @@ async function extractWithGemini(params: {
           attemptedModels.add(normalizedName);
           return true;
         })
-        .slice(0, 4);
+        .slice(0, 5);
 
       for (const fallbackModel of fallbackModels) {
         res = await requestModel(fallbackModel);
         if (res.ok) break;
-        lastErrorBody = await res.text();
+        failureStatuses.push(res.status);
       }
     }
 
     if (!res.ok) {
-      if (res.status === 429 || res.status === 503) {
+      if (failureStatuses.length > 0 && failureStatuses.every((status) => status === 429 || status === 503)) {
         throw new Error(GEMINI_BUSY_MESSAGE);
       }
-      throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}): ${lastErrorBody.slice(0, 180)}`);
+      throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
     }
 
     const payload = (await res.json()) as {
