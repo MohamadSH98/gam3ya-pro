@@ -44,6 +44,7 @@ describe("incorporation statutory validation", () => {
     const result = validateIncorporation(data);
     expect(result.blockingErrors).toContain("رأس المال المصدر يجب ألا يقل عن 1,000 جنيه مصري.");
     expect(result.blockingErrors).toContain("يجب سداد 100% من رأس المال عند التأسيس.");
+    expect(result.legalViolations).toContain("رأس المال المصدر يجب ألا يقل عن 1,000 جنيه مصري.");
     expect(result.legalWarnings.some((warning) => warning.includes("نشاطاً مقيداً"))).toBe(true);
     expect(result.contractSectionsEnabled).toBe(true);
     expect(result.boardSectionEnabled).toBe(false);
@@ -63,6 +64,26 @@ describe("incorporation statutory validation", () => {
     const result = validateIncorporation(data);
     expect(result.blockingErrors.some((error) => error.includes("سلطة إدارة أو توقيع"))).toBe(true);
     expect(result.blockingErrors.some((error) => error.includes("اسم الشريك الموصي"))).toBe(true);
+    expect(result.legalViolations.some((error) => error.includes("سلطة إدارة أو توقيع"))).toBe(true);
+  });
+
+  it("reports an incomplete initial LLC as required fields rather than a legal violation", () => {
+    const result = validateIncorporation({
+      entityType: "llc",
+      lawType: "law_159",
+      proposedNameAr: "",
+      hqAddress: "",
+      purpose: "",
+      capital: 100000,
+      totalShares: 1000,
+      shareValue: 100,
+      founders: [founder("a", 500, { fullName: "" }), founder("b", 500, { fullName: "" })],
+      managers: [{ fullName: "" }],
+    });
+
+    expect(result.hasOnlyMissingRequiredFields).toBe(true);
+    expect(result.missingRequiredFields).toHaveLength(6);
+    expect(result.legalViolations).toHaveLength(0);
   });
 
   it("requires JSC board roles and auditor registry details and scopes bank certificate to JSC", () => {

@@ -579,9 +579,9 @@ export function IncorporationWizard({ initialId, initialData }: {
         {step === 4 && (
           <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <header><p className="text-xs font-extrabold text-amber-700">المرحلة 4 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">الفحص القانوني ومراجعة حزمة التأسيس</h2></header>
-            <div className={`rounded-2xl border p-4 ${validation.blockingErrors.length ? "border-rose-200 bg-rose-50" : "border-emerald-200 bg-emerald-50"}`}>
+            <div className={`rounded-2xl border p-4 ${validation.legalViolations.length ? "border-rose-200 bg-rose-50" : validation.blockingErrors.length ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
               <h3 className="text-sm font-extrabold text-slate-900">الفحوصات الإلزامية ({validation.blockingErrors.length})</h3>
-              {validation.blockingErrors.length ? <ul className="mt-2 list-disc space-y-1 ps-5 text-xs font-semibold leading-5 text-rose-800">{validation.blockingErrors.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="mt-2 text-xs font-bold text-emerald-800">لا توجد موانع بحسب قواعد الفحص المدمجة.</p>}
+              {validation.blockingErrors.length ? <ul className={`mt-2 list-disc space-y-1 ps-5 text-xs font-semibold leading-5 ${validation.legalViolations.length ? "text-rose-800" : "text-amber-900"}`}>{validation.blockingErrors.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="mt-2 text-xs font-bold text-emerald-800">لا توجد موانع بحسب قواعد الفحص المدمجة.</p>}
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <h3 className="text-sm font-extrabold text-slate-900">تنبيهات قانونية وإجرائية ({validation.legalWarnings.length})</h3>
@@ -641,8 +641,14 @@ export function IncorporationWizard({ initialId, initialData }: {
           <div className="flex justify-between gap-3"><dt className="text-slate-500">الأطراف</dt><dd className="font-bold text-slate-800">{data.entityType === "sole_proprietorship" ? data.owners.length || data.founders.length : data.founders.length}</dd></div>
           {data.entityType !== "sole_proprietorship" && <div className="flex justify-between gap-3"><dt className="text-slate-500">توزيع الحصص/الأسهم</dt><dd className={`font-bold ${sharesTotal === data.totalShares ? "text-emerald-700" : "text-rose-700"}`}>{sharesTotal}/{data.totalShares}</dd></div>}
         </dl>
-        <div className={`rounded-xl p-3 text-xs font-extrabold ${validation.blockingErrors.length ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
-          {validation.blockingErrors.length ? `${validation.blockingErrors.length} مانع قبل التوليد` : "لا توجد موانع آلية"}
+        <div className={`rounded-xl p-3 text-xs font-extrabold ${validation.legalViolations.length ? "bg-rose-50 text-rose-800" : validation.blockingErrors.length ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-800"}`}>
+          {validation.legalViolations.length
+            ? "مخالفة قانونية"
+            : validation.hasOnlyMissingRequiredFields
+              ? `${validation.missingRequiredFields.length} حقول مطلوبة للإكمال`
+              : validation.blockingErrors.length
+                ? "تحتاج البيانات إلى مراجعة"
+                : "لا توجد موانع آلية"}
         </div>
         <button type="button" onClick={() => void saveDraft()} disabled={saving}
           className="w-full rounded-xl bg-slate-900 px-4 py-3 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-50">

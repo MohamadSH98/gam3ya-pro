@@ -370,7 +370,7 @@ $$;
 DROP TRIGGER IF EXISTS guard_user_privilege_escalation ON public.users;
 CREATE TRIGGER guard_user_privilege_escalation BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.prevent_user_privilege_escalation();
 
--- تسجيل مكتب جديد + اشتراك تجريبي 7 أيام
+-- تسجيل مكتب جديد + فترة إطلاق مجانية لمدة 90 يوماً
 CREATE OR REPLACE FUNCTION public.register_new_firm(p_firm_name TEXT, p_owner_name TEXT, p_phone TEXT DEFAULT NULL)
 RETURNS UUID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -378,6 +378,7 @@ DECLARE
     v_user_email TEXT;
     v_existing_firm UUID;
     v_new_firm_id UUID;
+    v_plan_id TEXT;
 BEGIN
     IF v_user_id IS NULL THEN RAISE EXCEPTION 'Unauthorized'; END IF;
     SELECT firm_id INTO v_existing_firm FROM public.users WHERE id = v_user_id;
@@ -386,8 +387,11 @@ BEGIN
 
     INSERT INTO public.firms (name, email, phone) VALUES (p_firm_name, v_user_email, p_phone) RETURNING id INTO v_new_firm_id;
     INSERT INTO public.users (id, firm_id, full_name, email, phone, role) VALUES (v_user_id, v_new_firm_id, p_owner_name, v_user_email, p_phone, 'owner');
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM public.subscription_plans WHERE id = 'launch_free_3m')
+        THEN 'launch_free_3m' ELSE 'trial' END
+    INTO v_plan_id;
     INSERT INTO public.subscriptions (firm_id, plan_id, status, current_period_start, current_period_end)
-    VALUES (v_new_firm_id, 'trial', 'trialing', NOW(), NOW() + INTERVAL '7 days');
+    VALUES (v_new_firm_id, v_plan_id, 'trialing', NOW(), NOW() + INTERVAL '90 days');
 
     INSERT INTO public.audit_logs (firm_id, user_id, action, entity_type, entity_id, details)
     VALUES (v_new_firm_id, v_user_id, 'FIRM_REGISTERED', 'firm', v_new_firm_id, jsonb_build_object('firm_name', p_firm_name));
@@ -521,6 +525,7 @@ CREATE POLICY "holidays_read_authenticated" ON public.egypt_holidays FOR SELECT 
 
 -- البيانات الأولية للباقات (شاملة خصم سنوي شهرين مجاناً)
 INSERT INTO public.subscription_plans (id, name_ar, price_egp_monthly, price_egp_yearly, max_companies_per_month, max_users, ocr_enabled, features) VALUES
+('launch_free_3m', 'باقة الإطلاق المجانية (3 أشهر)', 0, 0, NULL, 20, TRUE, '["وصول غير محدود إلى الشركات والجمعيات وملفات التأسيس", "قراءة المستندات بالذكاء الاصطناعي دون حدود", "كافة خصائص المنصة مجاناً لمدة 90 يوماً"]'),
 ('trial', 'الباقة التجريبية (7 أيام)', 0, 0, 2, 1, TRUE, '["توليد حتى شركتين", "كافة الأشكال القانونية الـ 7", "فحص قانوني شامل (تعديلات 2026)", "قراءة مستندات بـ Local AI"]'),
 ('basic', 'الباقة الأساسية', 299, 2990, 10, 2, TRUE, '["حتى 10 جمعيات/ملفات شهرياً", "كافة النماذج الـ 7 + حزمة التأسيس", "دفع عبر إنستاباي / فودافون كاش / ميزة", "تشفير AES-256-GCM ومشاركة مؤقتة"]'),
 ('pro', 'الباقة المتقدمة', 599, 5990, 30, 5, TRUE, '["حتى 30 جمعية/ملف شهرياً", "حتى 5 محامين وسكرتارية", "Local AI OCR مفتوح بالكامل", "سجل أمان كامل وتقارير امتثال"]'),
@@ -529,6 +534,15 @@ ON CONFLICT (id) DO UPDATE SET
     price_egp_monthly = EXCLUDED.price_egp_monthly,
     price_egp_yearly = EXCLUDED.price_egp_yearly,
     features = EXCLUDED.features;
+
+UPDATE public.subscription_plans
+SET name_ar = 'باقة الإطلاق المجانية (3 أشهر)',
+    max_companies_per_month = NULL,
+    max_users = 20,
+    ocr_enabled = TRUE,
+    features = '["وصول غير محدود إلى الشركات والجمعيات وملفات التأسيس", "قراءة المستندات بالذكاء الاصطناعي دون حدود", "كافة خصائص المنصة مجاناً لمدة 90 يوماً"]',
+    is_active = TRUE
+WHERE id = 'launch_free_3m';
 
 -- الغرف الصناعية الـ 19 + عطلات مصر 2026-2027
 INSERT INTO public.industrial_chambers (chamber_name_ar, keywords) VALUES

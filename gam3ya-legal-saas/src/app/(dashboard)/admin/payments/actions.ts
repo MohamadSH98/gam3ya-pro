@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 
@@ -8,10 +9,8 @@ const TxIdSchema = z.string().uuid();
 
 export async function approveDirectPaymentAction(formData: FormData) {
   const auth = await getAuthenticatedContext();
-  if (!auth) return;
-
-  const { data: isAdmin } = await auth.supabase.rpc("is_platform_admin");
-  if (!isAdmin) return;
+  if (!auth) redirect("/login");
+  if (!auth.isAdmin) redirect("/");
 
   const parsed = TxIdSchema.safeParse(formData.get("tx_id"));
   if (!parsed.success) return;
@@ -27,10 +26,8 @@ export async function approveDirectPaymentAction(formData: FormData) {
 
 export async function rejectDirectPaymentAction(formData: FormData) {
   const auth = await getAuthenticatedContext();
-  if (!auth) return;
-
-  const { data: isAdmin } = await auth.supabase.rpc("is_platform_admin");
-  if (!isAdmin) return;
+  if (!auth) redirect("/login");
+  if (!auth.isAdmin) redirect("/");
 
   const parsed = TxIdSchema.safeParse(formData.get("tx_id"));
   if (!parsed.success) return;

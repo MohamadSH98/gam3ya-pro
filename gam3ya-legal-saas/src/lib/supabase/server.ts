@@ -33,6 +33,16 @@ export async function getAuthenticatedContext() {
     return null;
   }
 
+  const { data: adminEntry, error: adminLookupError } = await supabase
+    .from("platform_admins")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (adminLookupError) {
+    console.error("[auth] Platform admin membership lookup failed", adminLookupError);
+  }
+
   const { data: profile } = await supabase
     .from("users")
     .select("id, firm_id, full_name, email, role, is_active")
@@ -63,5 +73,5 @@ export async function getAuthenticatedContext() {
     return null;
   }
 
-  return { supabase, user, profile };
+  return { supabase, user, profile, isAdmin: Boolean(adminEntry && !adminLookupError) };
 }

@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/demo", "/api/demo", "/api/share", "/api/webhooks"];
+const PUBLIC_PATHS = ["/login", "/register", "/api/share", "/api/webhooks"];
 
 function clearAuthCookies(response: NextResponse, request: NextRequest) {
   request.cookies.getAll()
@@ -23,7 +23,7 @@ export async function middleware(request: NextRequest) {
 
   if (!isSupabaseConfigured()) {
     if (pathname.startsWith("/demo") || pathname.startsWith("/api/demo")) {
-      return NextResponse.next();
+      return new NextResponse(null, { status: 404 });
     }
     const demoUrl = request.nextUrl.clone();
     demoUrl.pathname = "/demo";

@@ -22,19 +22,41 @@ export default async function BillingPage() {
       <div>
         <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
           <CreditCard className="w-5 h-5 text-amber-600" />
-          الاشتراك الشهري وبوابات الدفع المصرية
+          الباقة والاشتراك
         </h1>
         <p className="text-xs text-slate-500">
-          باقتك الحالية: <strong>{quota.planName}</strong> — الاستهلاك هذا الشهر: <strong>{quota.usedThisMonth}</strong> — تدعم إنستاباي وفودافون كاش وكروت ميزة
+          باقتك الحالية: <strong>{quota.planName}</strong>
         </p>
       </div>
 
-      <BillingCheckout
-        plans={(plansRes.data || []) as any}
-        instapayIpa={process.env.NEXT_PUBLIC_INSTAPAY_IPA || "yourname@instapay"}
-        instapayName={process.env.NEXT_PUBLIC_INSTAPAY_ACCOUNT_NAME || "منصة جمعياتي برو"}
-        vodafoneNumber={process.env.NEXT_PUBLIC_VODAFONE_CASH_NUMBER || "01000000000"}
-      />
+      {quota.planId === "launch_free_3m" && quota.allowed && (
+        <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-6 shadow-sm sm:p-8">
+          <p className="text-xs font-extrabold tracking-wide text-emerald-800">فترة الإطلاق المفتوحة · 90 يوماً</p>
+          <h2 className="mt-2 text-2xl font-extrabold text-slate-900">ثلاثة أشهر مجانية من الوصول الكامل</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+            جميع خصائص المنصة متاحة بلا حدود طوال فترة الإطلاق المجانية، بما في ذلك الشركات والجمعيات وملفات التأسيس وقراءة المستندات.
+          </p>
+          <p className="mt-4 inline-flex rounded-full bg-white px-4 py-2 text-sm font-extrabold text-emerald-800 ring-1 ring-emerald-200">
+            متبقي {quota.remainingDays.toLocaleString("ar-EG")} يومًا
+          </p>
+          <p className="mt-3 text-xs font-semibold text-slate-500">
+            تُفعّل الباقات المدفوعة تلقائياً بعد انتهاء فترة الإطلاق المجانية.
+          </p>
+        </section>
+      )}
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-800">الباقات المدفوعة ووسائل الدفع</h2>
+          <p className="mt-1 text-xs text-slate-500">تظل خيارات الاشتراك والتحويل متاحة للمكاتب التي ترغب في اختيار باقة مدفوعة.</p>
+        </div>
+        <BillingCheckout
+          plans={(plansRes.data || []).filter((plan) => !["trial", "launch_free_3m"].includes(plan.id)) as any}
+          instapayIpa={process.env.NEXT_PUBLIC_INSTAPAY_IPA || "yourname@instapay"}
+          instapayName={process.env.NEXT_PUBLIC_INSTAPAY_ACCOUNT_NAME || "منصة جمعياتي برو"}
+          vodafoneNumber={process.env.NEXT_PUBLIC_VODAFONE_CASH_NUMBER || "01000000000"}
+        />
+      </section>
 
       {/* سجل الفواتير والمدفوعات */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">

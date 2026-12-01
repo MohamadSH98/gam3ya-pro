@@ -58,6 +58,9 @@ export interface IncorporationData {
 
 export interface IncorporationValidationResult {
   blockingErrors: string[];
+  missingRequiredFields: string[];
+  hasOnlyMissingRequiredFields: boolean;
+  legalViolations: string[];
   legalWarnings: string[];
   requiresSecurityClearance: boolean;
   contractSectionsEnabled: boolean;
@@ -95,6 +98,8 @@ function nonEmpty(value?: string): boolean {
 
 export function validateIncorporation(data: IncorporationData): IncorporationValidationResult {
   const blockingErrors: string[] = [];
+  const missingRequiredErrors = new Set<string>();
+  const legalViolations: string[] = [];
   const legalWarnings: string[] = [];
   const founders = data.founders || [];
   const owners = data.owners || [];
@@ -102,6 +107,14 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
   const board = data.board || [];
   const capital = data.issuedCapital ?? data.capital ?? 0;
   const paidPercentage = data.paidPercentage;
+  const addMissingRequiredError = (message: string) => {
+    blockingErrors.push(message);
+    missingRequiredErrors.add(message);
+  };
+  const addLegalViolation = (message: string) => {
+    blockingErrors.push(message);
+    legalViolations.push(message);
+  };
   const capTable = buildCapTableRows(
     founders.map((person, index) => ({
       id: person.id || `founder-${index}`,
@@ -111,12 +124,12 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
     data.shareValue ?? 0,
   );
 
-  if (!nonEmpty(data.proposedNameAr)) blockingErrors.push("الاسم المقترح للكيان مطلوب.");
-  if (!nonEmpty(data.hqAddress)) blockingErrors.push("عنوان المركز الرئيسي مطلوب.");
-  if (!nonEmpty(data.purpose)) blockingErrors.push("يجب إدخال غرض ونشاط الكيان.");
-  if (capital <= 0) blockingErrors.push("يجب أن يكون رأس المال المصدر أكبر من صفر.");
+  if (!nonEmpty(data.proposedNameAr)) addMissingRequiredError("الاسم المقترح للكيان مطلوب.");
+  if (!nonEmpty(data.hqAddress)) addMissingRequiredError("عنوان المركز الرئيسي مطلوب.");
+  if (!nonEmpty(data.purpose)) addMissingRequiredError("يجب إدخال غرض ونشاط الكيان.");
+  if (capital <= 0) addMissingRequiredError("يجب أن يكون رأس المال المصدر أكبر من صفر.");
   if ([...founders, ...owners, ...managers, ...board].some((person) => !nonEmpty(person.fullName))) {
-    blockingErrors.push("يجب إدخال الاسم الكامل لكل مؤسس أو مالك أو مدير أو عضو مجلس إدارة.");
+    addMissingRequiredError("يجب إدخال الاسم الكامل لكل مؤسس أو مالك أو مدير أو عضو مجلس إدارة.");
   }
   if (data.durationYears != null &&
       (!Number.isSafeInteger(data.durationYears) || data.durationYears <= 0 || data.durationYears > 999_999_999_999_999)) {
@@ -144,14 +157,14 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
 
   if ((data.entityType === "general_partnership" || data.entityType === "limited_partnership") &&
       data.lawType !== "commercial_law") {
-    blockingErrors.push("يخضع شكل شركات الأشخاص لقانون التجارة رقم 17 لسنة 1999؛ اختر قانون التجارة.");
+    addLegalViolation("يخضع شكل شركات الأشخاص لقانون التجارة رقم 17 لسنة 1999؛ اختر قانون التجارة.");
   }
   if (data.entityType === "sole_proprietorship" && data.lawType === "law_159") {
-    blockingErrors.push("المنشأة الفردية لا تؤسس كشركة وفق قانون 159؛ اختر قانون الاستثمار أو قانون التجارة بحسب مسار النشاط.");
+    addLegalViolation("المنشأة الفردية لا تؤسس كشركة وفق قانون 159؛ اختر قانون الاستثمار أو قانون التجارة بحسب مسار النشاط.");
   }
   if (["one_person", "llc", "jsc"].includes(data.entityType) &&
       data.lawType === "commercial_law") {
-    blockingErrors.push("الشكل القانوني المختار يخضع لقانون الشركات أو قانون الاستثمار، وليس لقانون شركات الأشخاص.");
+    addLegalViolation("الشكل القانوني المختار يخضع لقانون الشركات أو قانون الاستثمار، وليس لقانون شركات الأشخاص.");
   }
 
   if (data.entityType === "sole_proprietorship") {
@@ -159,14 +172,26 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
       (person.personType || "natural") === "natural",
     );
     if (naturalOwners.length !== 1 || (owners.length ? owners : founders).length !== 1) {
-      blockingErrors.push("المنشأة الفردية يجب أن يكون لها مالك واحد فقط من الأشخاص الطبيعيين.");
+      addLegalViolation("المنشأة الفردية يجب أن يكون لها مالك واحد فقط من الأشخاص الطبيعيين.");
     }
   }
 
   if (data.entityType === "one_person") {
-    if (founders.length !== 1) blockingErrors.push("يجب أن يكون لشركة الشخص الواحد مؤسس واحد فقط.");
-    if (capital < 1000) blockingErrors.push("رأس المال المصدر يجب ألا يقل عن 1,000 جنيه مصري.");
-    if (paidPercentage !== 100) blockingErrors.push("يجب سداد 100% من رأس المال عند التأسيس.");
+    if (founders.length !== 1) {
+      const error = "يجب أن يكون لشركة الشخص الواحد مؤسس واحد فقط.";
+      if (founders.length === 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
+    if (capital < 1000) {
+      const error = "رأس المال المصدر يجب ألا يقل عن 1,000 جنيه مصري.";
+      if (capital <= 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
+    if (paidPercentage !== 100) {
+      const error = "يجب سداد 100% من رأس المال عند التأسيس.";
+      if (paidPercentage == null) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
     const purpose = data.purpose || "";
     const restricted = RESTRICTED_ONE_PERSON_ACTIVITIES.filter((term) => purpose.includes(term));
     if (restricted.length) {
@@ -176,13 +201,15 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
 
   if (data.entityType === "llc") {
     if (founders.length < 2 || founders.length > 50) {
-      blockingErrors.push("يجب أن يتراوح عدد الشركاء في الشركة ذات المسؤولية المحدودة بين 2 و50 شريكاً.");
+      const error = "يجب أن يتراوح عدد الشركاء في الشركة ذات المسؤولية المحدودة بين 2 و50 شريكاً.";
+      if (founders.length === 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
     }
     if (founders.some((person) => !nonEmpty(person.fullName))) {
-      blockingErrors.push("يجب إدخال الاسم الكامل لكل شريك في الشركة ذات المسؤولية المحدودة.");
+      addMissingRequiredError("يجب إدخال الاسم الكامل لكل شريك في الشركة ذات المسؤولية المحدودة.");
     }
     if (data.shareValue == null || data.shareValue <= 0) {
-      blockingErrors.push("يجب إدخال قيمة اسمية موجبة للحصة.");
+      addMissingRequiredError("يجب إدخال قيمة اسمية موجبة للحصة.");
     }
     const totalShares = founders.reduce((sum, person) => sum + (person.shares || 0), 0);
     if (!Number.isSafeInteger(data.totalShares) || totalShares !== data.totalShares) {
@@ -198,7 +225,7 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
     }
     if (!managers.some((manager) => nonEmpty(manager.fullName)) &&
         !founders.some((person) => person.isManager && nonEmpty(person.fullName))) {
-      blockingErrors.push("يجب تعيين مدير واحد على الأقل وإدخال اسمه للشركة ذات المسؤولية المحدودة.");
+      addMissingRequiredError("يجب تعيين مدير واحد على الأقل وإدخال اسمه للشركة ذات المسؤولية المحدودة.");
     }
     if (capital >= 250000 || founders.length > 10) {
       legalWarnings.push("يلزم التحقق من وجوب تعيين مراقب حسابات وفق رأس المال وعدد الشركاء؛ راجع متطلبات الهيئة قبل الإيداع.");
@@ -206,11 +233,19 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
   }
 
   if (data.entityType === "jsc") {
-    if (founders.length < 3) blockingErrors.push("يجب ألا يقل عدد مؤسسي شركة المساهمة عن ثلاثة.");
+    if (founders.length < 3) {
+      const error = "يجب ألا يقل عدد مؤسسي شركة المساهمة عن ثلاثة.";
+      if (founders.length === 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
     if (founders.some((person) => !nonEmpty(person.fullName))) {
       blockingErrors.push("يجب إدخال الاسم الكامل لكل مؤسس في شركة المساهمة.");
     }
-    if (capital < 250000) blockingErrors.push("رأس المال المصدر لشركة المساهمة يجب ألا يقل عن 250,000 جنيه مصري.");
+    if (capital < 250000) {
+      const error = "رأس المال المصدر لشركة المساهمة يجب ألا يقل عن 250,000 جنيه مصري.";
+      if (capital <= 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
     if (data.authorizedCapital != null &&
         (data.authorizedCapital < capital || data.authorizedCapital > capital * 10)) {
       blockingErrors.push("رأس المال المرخص به يجب ألا يقل عن المصدر وألا يزيد على عشرة أمثاله.");
@@ -232,7 +267,11 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
     if (Math.round(capTable.reduce((sum, row) => sum + row.percentage, 0) * 100) !== 10000) {
       blockingErrors.push("يجب أن يساوي مجموع نسب اكتتاب المؤسسين 100.00%.");
     }
-    if (board.length < 3) blockingErrors.push("يجب ألا يقل عدد أعضاء أول مجلس إدارة عن ثلاثة.");
+    if (board.length < 3) {
+      const error = "يجب ألا يقل عدد أعضاء أول مجلس إدارة عن ثلاثة.";
+      if (board.length === 0) addMissingRequiredError(error);
+      else addLegalViolation(error);
+    }
     if (board.some((member) => !nonEmpty(member.fullName))) {
       blockingErrors.push("يجب إدخال الاسم الكامل لكل عضو في أول مجلس الإدارة.");
     }
@@ -270,10 +309,10 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
         (name && manager.fullName.trim() === name),
       );
       if (partner.isManager || partner.signingAuthority || listedAsManager) {
-        blockingErrors.push(`لا يجوز منح الشريك الموصي ${name || "المحدد"} سلطة إدارة أو توقيع؛ وإلا تعرض للمسؤولية التضامنية غير المحدودة وفق قانون التجارة.`);
+        addLegalViolation(`لا يجوز منح الشريك الموصي ${name || "المحدد"} سلطة إدارة أو توقيع؛ وإلا تعرض للمسؤولية التضامنية غير المحدودة وفق قانون التجارة.`);
       }
       if (name && (proposedName.includes(name) || tradeName.includes(name))) {
-        blockingErrors.push(`لا يجوز إدراج اسم الشريك الموصي ${name} في الاسم المقترح أو الاسم التجاري وفق حظر قانون التجارة.`);
+        addLegalViolation(`لا يجوز إدراج اسم الشريك الموصي ${name} في الاسم المقترح أو الاسم التجاري وفق حظر قانون التجارة.`);
       }
     }
   }
@@ -288,7 +327,7 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
       ),
     );
     if (managersOutsideGeneralPartners.length) {
-      blockingErrors.push("تقتصر إدارة شركة الأشخاص وسلطة التوقيع فيها على الشريك المتضامن أو الشركاء المتضامنين.");
+      addLegalViolation("تقتصر إدارة شركة الأشخاص وسلطة التوقيع فيها على الشريك المتضامن أو الشركاء المتضامنين.");
     }
     const totalShares = founders.reduce((sum, person) => sum + (person.shares || 0), 0);
     if (!Number.isSafeInteger(data.totalShares) || (data.totalShares || 0) <= 0) {
@@ -341,8 +380,31 @@ export function validateIncorporation(data: IncorporationData): IncorporationVal
     if (purpose.includes(activity.term)) legalWarnings.push(activity.notice);
   }
 
+  const missingRequiredFields: string[] = [];
+  if (!nonEmpty(data.proposedNameAr)) missingRequiredFields.push("الاسم المقترح");
+  if (!nonEmpty(data.hqAddress)) missingRequiredFields.push("عنوان المركز الرئيسي");
+  if (!nonEmpty(data.purpose)) missingRequiredFields.push("غرض ونشاط الكيان");
+  if (capital <= 0) missingRequiredFields.push("رأس المال المصدر");
+  const requiredPeople = data.entityType === "sole_proprietorship"
+    ? (owners.length ? owners : founders)
+    : data.entityType === "llc"
+      ? [...founders, ...managers]
+      : data.entityType === "jsc"
+        ? [...founders, ...board]
+        : founders;
+  requiredPeople.forEach((person, index) => {
+    if (!nonEmpty(person.fullName)) missingRequiredFields.push(`اسم الطرف ${index + 1}`);
+  });
+  if (data.entityType === "llc" && (data.shareValue == null || data.shareValue <= 0)) {
+    missingRequiredFields.push("القيمة الاسمية للحصة");
+  }
+  const uniqueBlockingErrors = [...new Set(blockingErrors)];
   return {
-    blockingErrors: [...new Set(blockingErrors)],
+    blockingErrors: uniqueBlockingErrors,
+    missingRequiredFields,
+    hasOnlyMissingRequiredFields: uniqueBlockingErrors.length > 0 &&
+      uniqueBlockingErrors.every((error) => missingRequiredErrors.has(error)),
+    legalViolations: [...new Set(legalViolations)],
     legalWarnings: [...new Set(legalWarnings)],
     requiresSecurityClearance,
     contractSectionsEnabled: data.entityType !== "sole_proprietorship",

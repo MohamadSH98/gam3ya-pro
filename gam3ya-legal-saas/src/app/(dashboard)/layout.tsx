@@ -22,6 +22,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         firmName={firm?.name || "مكتب المحاماة"}
         userName={auth.profile.full_name}
         role={auth.profile.role}
+        isAdmin={auth.isAdmin}
       />
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
         {children}

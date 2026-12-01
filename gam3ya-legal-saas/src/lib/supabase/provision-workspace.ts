@@ -17,6 +17,20 @@ type DatabaseError = {
 
 const DEFAULT_SUBSCRIPTION_PLANS = [
   {
+    id: "launch_free_3m",
+    name_ar: "باقة الإطلاق المجانية (3 أشهر)",
+    price_egp_monthly: 0,
+    price_egp_yearly: 0,
+    max_companies_per_month: null,
+    max_users: 20,
+    ocr_enabled: true,
+    features: [
+      "وصول غير محدود إلى الشركات والجمعيات وملفات التأسيس",
+      "قراءة المستندات بالذكاء الاصطناعي دون حدود",
+      "كافة خصائص المنصة مجاناً لمدة 90 يوماً",
+    ],
+  },
+  {
     id: "trial",
     name_ar: "الباقة التجريبية (7 أيام)",
     price_egp_monthly: 0,
@@ -128,7 +142,7 @@ async function removeCreatedFirm(admin: AdminClient, firmId: string) {
   }
 }
 
-async function ensureTrialSubscription(
+async function ensureLaunchSubscription(
   admin: AdminClient,
   firmId: string,
 ) {
@@ -151,10 +165,26 @@ async function ensureTrialSubscription(
     return planSeedError;
   }
 
+  const { data: launchPlan, error: launchPlanError } = await admin
+    .from("subscription_plans")
+    .select("id")
+    .eq("id", "launch_free_3m")
+    .maybeSingle();
+
+  if (launchPlanError) {
+    logDatabaseError("launch_plan_lookup", launchPlanError);
+    return explainDatabaseError("التحقق من باقة الإطلاق المجانية", launchPlanError);
+  }
+
+  const planId = launchPlan ? "launch_free_3m" : "trial";
+  const now = new Date();
+  const periodEnd = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
   const { error: insertError } = await admin.from("subscriptions").insert({
     firm_id: firmId,
-    plan_id: "trial",
+    plan_id: planId,
     status: "trialing",
+    current_period_start: now.toISOString(),
+    current_period_end: periodEnd.toISOString(),
   });
 
   if (!insertError) {
@@ -176,7 +206,7 @@ async function ensureTrialSubscription(
     }
   }
 
-  return explainDatabaseError("إنشاء الاشتراك التجريبي", insertError);
+  return explainDatabaseError("إنشاء اشتراك الإطلاق المجاني", insertError);
 }
 
 export async function provisionWorkspace(input: ProvisionWorkspaceInput): Promise<string | null> {
@@ -228,7 +258,7 @@ export async function provisionWorkspace(input: ProvisionWorkspaceInput): Promis
       return "ملف المستخدم مرتبط بمكتب غير موجود. يمنع مخطط قاعدة البيانات تعديل ارتباط المكتب تلقائياً؛ يرجى إصلاح العلاقة في قاعدة البيانات ثم إعادة المحاولة.";
     }
 
-    return ensureTrialSubscription(admin, existingFirm.id);
+    return ensureLaunchSubscription(admin, existingFirm.id);
   }
 
   const { data: firm, error: firmInsertError } = await admin
@@ -242,7 +272,7 @@ export async function provisionWorkspace(input: ProvisionWorkspaceInput): Promis
     return explainDatabaseError("إنشاء المكتب القانوني", firmInsertError);
   }
 
-  const subscriptionError = await ensureTrialSubscription(admin, firm.id);
+  const subscriptionError = await ensureLaunchSubscription(admin, firm.id);
   if (subscriptionError) {
     await removeCreatedFirm(admin, firm.id);
     return subscriptionError;
@@ -272,7 +302,7 @@ export async function provisionWorkspace(input: ProvisionWorkspaceInput): Promis
         return explainDatabaseError("إعادة التحقق من ملف المستخدم", retryLookupError);
       }
       if (concurrentUser?.is_active) {
-        return ensureTrialSubscription(admin, concurrentUser.firm_id);
+        return ensureLaunchSubscription(admin, concurrentUser.firm_id);
       }
     }
 

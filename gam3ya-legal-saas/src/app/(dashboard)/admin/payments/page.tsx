@@ -5,15 +5,7 @@ import { approveDirectPaymentAction, rejectDirectPaymentAction } from "./actions
 export default async function AdminPaymentsPage() {
   const auth = await getAuthenticatedContext();
   if (!auth) redirect("/login");
-
-  const { data: isAdmin } = await auth.supabase.rpc("is_platform_admin");
-  if (!isAdmin) {
-    return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-rose-700 font-bold">
-        هذه الصفحة مخصصة لمدير المنصة فقط لمراجعة تحويلات إنستاباي وفودافون كاش.
-      </div>
-    );
-  }
+  if (!auth.isAdmin) redirect("/");
 
   const { data: pendingTxs } = await auth.supabase
     .from("payment_transactions")

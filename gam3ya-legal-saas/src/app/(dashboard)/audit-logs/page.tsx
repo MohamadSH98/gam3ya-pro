@@ -1,8 +1,10 @@
+import { redirect } from "next/navigation";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 
 export default async function AuditLogsPage() {
   const auth = await getAuthenticatedContext();
-  if (!auth) return null;
+  if (!auth) redirect("/login");
+  if (!auth.isAdmin) redirect("/");
 
   const { data: logs } = await auth.supabase
     .from("audit_logs")

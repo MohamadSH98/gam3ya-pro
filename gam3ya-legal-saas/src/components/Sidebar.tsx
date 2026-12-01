@@ -23,39 +23,54 @@ import { BrandIcon } from "./BrandIcon";
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
-  { href: "/companies", label: "الشركات (الـ 7 نماذج)", icon: Building2 },
+  { href: "/companies", label: "الشركات المسجلة", icon: Building2 },
   { href: "/incorporations", label: "تأسيس جديد", icon: FilePlus2 },
   { href: "/assemblies", label: "الجمعيات والمستندات", icon: FileText },
-  { href: "/billing", label: "الاشتراك (إنستاباي/ميزة/كاش)", icon: CreditCard },
+  { href: "/billing", label: "الباقة والاشتراك", icon: CreditCard },
+  { href: "/settings", label: "ثوابت المكتب والتفويضات", icon: Settings },
+];
+
+const ADMIN_NAV_ITEMS = [
   { href: "/admin/payments", label: "مراجعة التحويلات (أدمن)", icon: Landmark },
   { href: "/audit-logs", label: "سجل الأمان", icon: ShieldAlert },
-  { href: "/settings", label: "ثوابت المكتب و 2FA", icon: Settings },
   { href: "/demo", label: "معمل التجربة الفورية", icon: FlaskConical },
 ];
 
-export function Sidebar({ firmName, userName, role }: { firmName: string; userName: string; role: string }) {
+export function Sidebar({ firmName, userName, role, isAdmin }: {
+  firmName: string;
+  userName: string;
+  role: string;
+  isAdmin: boolean;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   const navContent = (
     <>
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {[...NAV_ITEMS, ...(isAdmin ? ADMIN_NAV_ITEMS : [])].map((item, index) => {
           const Icon = item.icon;
+          const isAdminSection = isAdmin && index === NAV_ITEMS.length;
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setOpen(false)}
-              className={cn(
-                "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition",
-                active ? "bg-amber-600 text-white font-bold" : "text-slate-300 hover:bg-slate-800 hover:text-white"
+            <div key={item.href}>
+              {isAdminSection && (
+                <p className="px-3.5 pt-4 pb-2 text-[10px] font-bold text-slate-500 border-t border-slate-800 mt-3">
+                  إدارة المنصة (أدمن)
+                </p>
               )}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
-            </Link>
+              <Link
+                href={item.href}
+                onClick={() => setOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition",
+                  active ? "bg-amber-600 text-white font-bold" : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                )}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            </div>
           );
         })}
       </nav>

@@ -33,7 +33,7 @@ export default async function NewIncorporationPage({
     <div className="space-y-5">
       {message && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold leading-6 text-amber-900">{message}</div>}
       <header>
-        <p className="text-xs font-extrabold text-amber-700">PHASE 3A · GAFI Incorporation Engine</p>
+        <p className="text-xs font-extrabold text-amber-700">محرك تأسيس الشركات والمنشآت · متوافق مع ضوابط هيئة الاستثمار</p>
         <h1 className="mt-1 text-xl font-extrabold text-slate-900">معالج تأسيس الشركات والمنشآت</h1>
         <p className="mt-1 text-xs leading-5 text-slate-500">فحص إجرائي أولي وفق القوانين المصرية ذات الصلة. لا يعد هذا بديلاً عن مراجعة التشريعات واللوائح والقرارات السارية والنماذج الرسمية.</p>
       </header>

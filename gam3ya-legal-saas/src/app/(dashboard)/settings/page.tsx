@@ -19,7 +19,7 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900">ثوابت المكتب وإعدادات الأمان</h1>
+        <h1 className="text-xl font-extrabold text-slate-900">ثوابت المكتب والتفويضات</h1>
         <p className="text-xs text-slate-500">تُدرج هذه الثوابت تلقائياً في المحاضر والتفويضات ونماذج الاستعلام الأمني (التعديل لصاحب المكتب فقط)</p>
       </div>
 
