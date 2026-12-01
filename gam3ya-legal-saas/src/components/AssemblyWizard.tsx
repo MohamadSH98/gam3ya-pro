@@ -4,6 +4,10 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileArchive, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { validateAssemblyCompliance } from "@/lib/legal/validator";
 import { computeShareTransfers } from "@/lib/legal/transfers";
+import { getGafiChecklistItems } from "@/lib/legal/gafi-checklist";
+import { getRequiredInvitationNoticeDays } from "@/lib/legal/quorum-validator";
+import { tafqeetEGP, tafqeetShares } from "@/lib/legal/tafqeet";
+import { GafiChecklist } from "@/components/GafiChecklist";
 import {
   ASSEMBLY_PRESETS,
   buildAssemblyResolutionText,
@@ -33,6 +37,18 @@ function getDateBefore(date: string, days: number) {
   const value = new Date(`${date}T12:00:00`);
   value.setDate(value.getDate() - days);
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+}
+
+function amountWords(value: number) {
+  return Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER / 100
+    ? tafqeetEGP(value)
+    : "قيمة غير صالحة";
+}
+
+function shareWords(value: number, unit: "حصة" | "سهم") {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 999_999_999_999_999
+    ? tafqeetShares(value, unit)
+    : "عدد غير صالح";
 }
 
 function getRegisteredPartners(company?: CompanyWithPartners) {
@@ -194,18 +210,19 @@ export function AssemblyWizard({
   const [assemblyDate, setAssemblyDate] = useState(initialToday);
   const [assemblyTime, setAssemblyTime] = useState("12:00");
   const [invitationDate, setInvitationDate] = useState(() =>
-    getDateBefore(initialToday, initialCompany?.invitation_notice_days || 15)
+    initialCompany
+      ? getDateBefore(initialToday, getRequiredInvitationNoticeDays(initialCompany))
+      : getDateBefore(initialToday, 15)
   );
   const [meetingLocation, setMeetingLocation] = useState(initialCompany?.address || "");
   const [locationType, setLocationType] = useState<"company" | "firm">("company");
   const [callingManagerId, setCallingManagerId] = useState(initialChair?.id || "");
   const [attendingPartnerIds, setAttendingPartnerIds] = useState<string[]>(initialPartners.map((partner) => partner.id));
+  const [approvingPartnerIds, setApprovingPartnerIds] = useState<string[]>(initialPartners.map((partner) => partner.id));
   const [secretary, setSecretary] = useState(initialRoles.secretary);
   const [teller1, setTeller1] = useState(initialRoles.teller1);
   const [teller2, setTeller2] = useState(initialRoles.teller2);
   const [meetingNumber, setMeetingNumber] = useState<1 | 2>(1);
-  const [approvalPct, setApprovalPct] = useState(100);
-  const [waiver100, setWaiver100] = useState(false);
   const [blankMode, setBlankMode] = useState(false);
   const [includeIncorpPack, setIncludeIncorpPack] = useState(true);
 
@@ -249,6 +266,8 @@ export function AssemblyWizard({
     );
   }
   const activeCompany: CompanyWithPartners = selectedCompany;
+  const isOpc = activeCompany.company_type === "opc";
+  const isMeetingCompany = activeCompany.company_type === "llc" || activeCompany.company_type === "jsc";
   const availablePresets = activeCompany.law_type === "law_17_1999" ? [] : ASSEMBLY_PRESETS;
 
   function handleSelectCompany(id: string) {
@@ -261,6 +280,7 @@ export function AssemblyWizard({
     setSelectedId(id);
     setNewPartners(partners);
     setAttendingPartnerIds(partners.map((partner) => partner.id));
+    setApprovingPartnerIds(partners.map((partner) => partner.id));
     setCallingManagerId(chair?.id || "");
     setSecretary(roles.secretary);
     setTeller1(roles.teller1);
@@ -269,7 +289,10 @@ export function AssemblyWizard({
     setLocationType("company");
     if (!assemblyDate) setAssemblyDate(getTodayDate());
     if (!assemblyTime) setAssemblyTime("12:00");
-    if (!invitationDate) setInvitationDate(getDateBefore(assemblyDate || getTodayDate(), found.invitation_notice_days || 15));
+    if (!invitationDate) setInvitationDate(getDateBefore(
+      assemblyDate || getTodayDate(),
+      getRequiredInvitationNoticeDays(found)
+    ));
 
     setModifyName(false);
     setNewName("");
@@ -298,8 +321,6 @@ export function AssemblyWizard({
     setBuyerNationality("مصري");
     setTransferredShares("");
     setMeetingNumber(1);
-    setApprovalPct(100);
-    setWaiver100(false);
     setGeneratedDocId(null);
   }
 
@@ -385,12 +406,23 @@ export function AssemblyWizard({
   const effectiveNewPartners = modifyShares || modifyManagement ? newPartners : registeredPartners;
   const computedTransfers = modifyShares ? computeShareTransfers(registeredPartners, newPartners, company.share_value) : [];
   const attendingPartners = registeredPartners.filter((partner) => attendingPartnerIds.includes(partner.id));
+  const approvingPartners = attendingPartners.filter((partner) => approvingPartnerIds.includes(partner.id));
   const totalPartnerShares = registeredPartners.reduce((sum, partner) => sum + partner.shares, 0);
   const attendingShares = attendingPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const approvingShares = approvingPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const fullCapitalAttendance = totalPartnerShares > 0 && attendingShares >= totalPartnerShares;
+  const waiver100 = isMeetingCompany && fullCapitalAttendance;
   const attendingPct = totalPartnerShares > 0
     ? Math.round((attendingShares / totalPartnerShares) * 10000) / 100
     : registeredPartners.length > 0
       ? Math.round((attendingPartners.length / registeredPartners.length) * 10000) / 100
+      : 0;
+  const approvalDenominatorShares = activeCompany.company_type === "jsc" ? attendingShares : totalPartnerShares;
+  const approvalDenominatorCount = activeCompany.company_type === "jsc" ? attendingPartners.length : registeredPartners.length;
+  const approvalPct = approvalDenominatorShares > 0
+    ? Math.round((approvingShares / approvalDenominatorShares) * 10000) / 100
+    : approvalDenominatorCount > 0
+      ? Math.round((approvingPartners.length / approvalDenominatorCount) * 10000) / 100
       : 0;
   const newCapitalValue = Number(newCapital);
   const newShareCountValue = Number(newShareCount);
@@ -402,6 +434,14 @@ export function AssemblyWizard({
         new_share_value: newShareValue,
       }
     : undefined;
+  const gafiChecklistItems = getGafiChecklistItems({
+    modify_address: modifyAddress,
+    capital_increase: modifyCapital || Boolean(capitalIncrease),
+    modify_name: modifyName,
+    modify_purpose: modifyPurpose,
+    modify_shares: modifyShares,
+    modify_management: modifyManagement,
+  });
   const presetValues: AssemblyPresetValues = {
     newAddress,
     newCompanyName: newName,
@@ -423,9 +463,14 @@ export function AssemblyWizard({
     { ...company, partners: registeredPartners },
     selectedPresets,
     presetValues,
-    firmFixedData.delegates
+    firmFixedData.delegates,
+    waiver100
   );
-  const resolutionText = resolutionOverride ?? generatedResolution;
+  const waiverClause = "انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة.";
+  const resolutionSource = resolutionOverride ?? generatedResolution;
+  const resolutionText = waiver100 && !isOpc && !resolutionSource.includes(waiverClause)
+    ? `${resolutionSource}${resolutionSource ? "\n\n" : ""}${waiverClause}`
+    : resolutionSource;
   const presetInputErrors: string[] = [];
 
   if (selectedPresets.includes("headquarters") && !newAddress.trim()) presetInputErrors.push("أدخل عنوان المركز الرئيسي الجديد.");
@@ -458,9 +503,9 @@ export function AssemblyWizard({
     firmFixedData,
     assembly_date: assemblyDate,
     assembly_time: assemblyTime,
-    assembly_location: meetingLocation,
+    assembly_location: isOpc ? undefined : meetingLocation,
     meeting_number: meetingNumber,
-    invitation_date: invitationDate,
+    invitation_date: isMeetingCompany && !fullCapitalAttendance ? invitationDate : undefined,
     is_100_percent_waiver: waiver100,
     is_blank_template: blankMode,
     include_incorporation_pack: includeIncorpPack,
@@ -489,9 +534,11 @@ export function AssemblyWizard({
       total_partners_count: registeredPartners.length,
       attending_shares_percentage: attendingPct,
       approval_shares_percentage: approvalPct,
-      quorum_met: attendingPct >= (meetingNumber === 1 ? 50 : 25),
+      quorum_met: isOpc || (activeCompany.company_type === "llc"
+        ? attendingPartners.length > registeredPartners.length / 2 && attendingPct >= 75
+        : attendingPct >= (meetingNumber === 1 ? 50 : 25)),
     },
-  });
+  }, { approvingPartners });
 
   async function handleGenerate() {
     setError(null);
@@ -500,11 +547,11 @@ export function AssemblyWizard({
       company_id: activeCompany.id,
       assembly_date: assemblyDate,
       assembly_time: assemblyTime,
-      assembly_location: meetingLocation,
-      calling_manager_id: callingManagerId || undefined,
-      assembly_roles: { secretary, teller1, teller2 },
+      assembly_location: isOpc ? undefined : meetingLocation,
+      calling_manager_id: isOpc ? undefined : callingManagerId || undefined,
+      assembly_roles: isOpc ? undefined : { secretary, teller1, teller2 },
       meeting_number: meetingNumber,
-      invitation_date: invitationDate,
+      invitation_date: isMeetingCompany && !fullCapitalAttendance ? invitationDate : undefined,
       is_100_percent_waiver: waiver100,
       is_blank_template: blankMode,
       include_incorporation_pack: includeIncorpPack,
@@ -525,7 +572,8 @@ export function AssemblyWizard({
         resolution_text: resolutionText,
       },
       new_partners: effectiveNewPartners,
-      attending_partner_ids: attendingPartnerIds,
+      attending_partner_ids: isOpc ? undefined : attendingPartnerIds,
+      approving_partner_ids: isOpc ? undefined : approvingPartners.map((partner) => partner.id),
       attending_shares_percentage: attendingPct,
       approval_shares_percentage: approvalPct,
     });
@@ -541,7 +589,9 @@ export function AssemblyWizard({
     <div dir="rtl" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <div className="lg:col-span-7 space-y-5">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-extrabold text-slate-900">1. اختيار الكيان والتواريخ والنصاب</h2>
+          <h2 className="text-sm font-extrabold text-slate-900">
+            {isOpc ? "1. إعداد قرار مالك الشركة" : "1. اختيار الكيان والتواريخ والنصاب"}
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-slate-600 mb-1">الشركة / الكيان القانوني</label>
@@ -554,86 +604,134 @@ export function AssemblyWizard({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ الانعقاد / القرار</label>
+              <label className="block text-xs font-bold text-slate-600 mb-1">{isOpc ? "تاريخ القرار" : "تاريخ الانعقاد"}</label>
               <input type="date" value={assemblyDate} onBlur={() => { if (!assemblyDate) setAssemblyDate(getTodayDate()); }} onChange={(e) => setAssemblyDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">وقت الاجتماع</label>
-              <input type="time" value={assemblyTime} onBlur={() => { if (!assemblyTime) setAssemblyTime("12:00"); }} onChange={(e) => setAssemblyTime(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ توجيه الدعوات</label>
-              <input type="date" value={invitationDate} disabled={waiver100} onChange={(e) => setInvitationDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">نوع الاجتماع</label>
-              <div className="flex gap-2">
-                <select value={meetingNumber} onChange={(e) => setMeetingNumber(Number(e.target.value) as 1 | 2)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                  <option value={1}>اجتماع 1</option>
-                  <option value={2}>اجتماع 2</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">نسبة الموافقة بالتصويت (%)</label>
-              <input type="number" min={0} max={100} value={approvalPct} onChange={(e) => setApprovalPct(Number(e.target.value))} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div className="md:col-span-2 space-y-2">
-              <label className="block text-xs font-bold text-slate-600">مكان انعقاد الاجتماع</label>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={locationType === "company"} onClick={() => { setLocationType("company"); setMeetingLocation(company.address || ""); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${locationType === "company" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
-                  مقر الشركة الرئيسي
-                </button>
-                <button type="button" disabled={!firmAddress} aria-pressed={locationType === "firm"} onClick={() => { setLocationType("firm"); setMeetingLocation(firmAddress); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${locationType === "firm" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
-                  مقر مكتب المحاماة
-                </button>
-              </div>
-              <input value={meetingLocation} onChange={(e) => setMeetingLocation(e.target.value)} placeholder="عنوان مكان انعقاد الاجتماع" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">رئيس الاجتماع</label>
-              <select value={callingManagerId} onChange={(e) => setCallingManagerId(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">أمين السر</label>
-              <input value={secretary} onChange={(e) => setSecretary(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الأول</label>
-              <input value={teller1} onChange={(e) => setTeller1(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الثاني</label>
-              <input value={teller2} onChange={(e) => setTeller2(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-slate-700">الحضور: {attendingPct}% ({attendingPartners.length} من {registeredPartners.length})</p>
-                {registeredPartners.length > 0 && (
-                  <button type="button" onClick={() => setAttendingPartnerIds(attendingPartnerIds.length === registeredPartners.length ? [] : registeredPartners.map((partner) => partner.id))} className="text-xs font-bold text-amber-700 hover:underline">
-                    {attendingPartnerIds.length === registeredPartners.length ? "إلغاء تحديد الجميع" : "تحديد الجميع"}
-                  </button>
+            {!isOpc && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">وقت الاجتماع</label>
+                  <input type="time" value={assemblyTime} onBlur={() => { if (!assemblyTime) setAssemblyTime("12:00"); }} onChange={(e) => setAssemblyTime(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                {isMeetingCompany && !fullCapitalAttendance && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ توجيه الدعوات</label>
+                    <input type="date" value={invitationDate} onChange={(e) => setInvitationDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                  </div>
                 )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {registeredPartners.map((partner) => (
-                  <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
-                    <input type="checkbox" checked={attendingPartnerIds.includes(partner.id)} onChange={(e) => setAttendingPartnerIds(e.target.checked ? [...attendingPartnerIds, partner.id] : attendingPartnerIds.filter((id) => id !== partner.id))} />
-                    <span className="truncate">{partner.full_name}</span>
-                  </label>
-                ))}
-                {registeredPartners.length === 0 && <p className="text-xs text-slate-500">لا يوجد شركاء/مساهمون مسجلون.</p>}
-              </div>
-            </div>
+                {activeCompany.company_type === "jsc" && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">نوع الاجتماع</label>
+                    <select value={meetingNumber} onChange={(e) => setMeetingNumber(Number(e.target.value) as 1 | 2)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                      <option value={1}>الاجتماع الأول</option>
+                      <option value={2}>الاجتماع الثاني</option>
+                    </select>
+                  </div>
+                )}
+                <div className="md:col-span-2 space-y-2">
+                  <label className="block text-xs font-bold text-slate-600">مكان انعقاد الاجتماع</label>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" aria-pressed={locationType === "company"} onClick={() => { setLocationType("company"); setMeetingLocation(company.address || ""); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${locationType === "company" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
+                      مقر الشركة الرئيسي
+                    </button>
+                    <button type="button" disabled={!firmAddress} aria-pressed={locationType === "firm"} onClick={() => { setLocationType("firm"); setMeetingLocation(firmAddress); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${locationType === "firm" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
+                      مقر مكتب المحاماة
+                    </button>
+                  </div>
+                  <input value={meetingLocation} onChange={(e) => setMeetingLocation(e.target.value)} placeholder="عنوان مكان انعقاد الاجتماع" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">رئيس الاجتماع</label>
+                  <select value={callingManagerId} onChange={(e) => setCallingManagerId(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">أمين السر</label>
+                  <input value={secretary} onChange={(e) => setSecretary(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الأول</label>
+                  <input value={teller1} onChange={(e) => setTeller1(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الثاني</label>
+                  <input value={teller2} onChange={(e) => setTeller2(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-700">الحضور: {attendingPct}% ({attendingPartners.length} من {registeredPartners.length})</p>
+                    {registeredPartners.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextIds = attendingPartnerIds.length === registeredPartners.length
+                            ? []
+                            : registeredPartners.map((partner) => partner.id);
+                          setAttendingPartnerIds(nextIds);
+                          setApprovingPartnerIds(nextIds);
+                        }}
+                        className="text-xs font-bold text-amber-700 hover:underline"
+                      >
+                        {attendingPartnerIds.length === registeredPartners.length ? "إلغاء تحديد الجميع" : "تحديد الجميع"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {registeredPartners.map((partner) => (
+                      <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={attendingPartnerIds.includes(partner.id)}
+                          onChange={(event) => {
+                            if (event.target.checked) {
+                              setAttendingPartnerIds((current) => [...current, partner.id]);
+                              setApprovingPartnerIds((current) => current.includes(partner.id) ? current : [...current, partner.id]);
+                            } else {
+                              setAttendingPartnerIds((current) => current.filter((id) => id !== partner.id));
+                              setApprovingPartnerIds((current) => current.filter((id) => id !== partner.id));
+                            }
+                          }}
+                        />
+                        <span className="truncate">{partner.full_name}</span>
+                      </label>
+                    ))}
+                    {registeredPartners.length === 0 && <p className="text-xs text-slate-500">لا يوجد شركاء/مساهمون مسجلون.</p>}
+                  </div>
+                  {attendingPartners.length > 0 && (
+                    <div className="border-t border-slate-200 pt-2">
+                      <p className="mb-2 text-xs font-bold text-slate-700">
+                        الموافقون: {approvalPct}% {activeCompany.company_type === "jsc" ? "من الأسهم الحاضرة" : "من رأس المال"} ({approvingPartners.length} شريك/مساهم)
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {attendingPartners.map((partner) => (
+                          <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={approvingPartnerIds.includes(partner.id)}
+                              onChange={(event) => setApprovingPartnerIds((current) =>
+                                event.target.checked
+                                  ? [...current, partner.id]
+                                  : current.filter((id) => id !== partner.id)
+                              )}
+                            />
+                            <span className="truncate">{partner.full_name} — موافق</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-4 pt-1 text-xs font-bold text-slate-700">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={waiver100} onChange={(e) => setWaiver100(e.target.checked)} />
-              <span>تنازل 100% عن مهلة الدعوة</span>
-            </label>
+            {waiver100 && (
+              <p className="w-full rounded-lg bg-emerald-50 p-2 text-emerald-800">
+                حضور كامل رأس المال يفعّل تلقائياً: {waiverClause}
+              </p>
+            )}
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={includeIncorpPack} onChange={(e) => setIncludeIncorpPack(e.target.checked)} />
               <span>تضمين صيغة التوكيل + قائمة مراجعة GAFI</span>
@@ -736,7 +834,9 @@ export function AssemblyWizard({
 
           {selectedPresets.includes("capital_increase") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <p className="text-xs font-bold text-slate-700 sm:col-span-2">رأس المال الحالي: {formatEGP(company.capital)} ج.م — {formatEGP(company.total_shares)} حصة/سهم</p>
+              <p className="text-xs font-bold leading-relaxed text-slate-700 sm:col-span-2">
+                رأس المال الحالي: {formatEGP(company.capital)} ج.م ({amountWords(company.capital)}) — عدد {formatEGP(company.total_shares)} {company.company_type === "jsc" ? "سهم" : "حصة"} ({shareWords(company.total_shares, company.company_type === "jsc" ? "سهم" : "حصة")})
+              </p>
               <label className="text-xs font-bold text-slate-600">
                 رأس المال الجديد (ج.م)
                 <input type="number" min={0} value={newCapital} onChange={(e) => { setNewCapital(e.target.value); setResolutionOverride(null); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
@@ -746,8 +846,9 @@ export function AssemblyWizard({
                 <input type="number" min={0} value={newShareCount} onChange={(e) => { setNewShareCount(e.target.value); setResolutionOverride(null); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
               </label>
               <div className="rounded-lg bg-white p-2 text-xs text-slate-700 sm:col-span-2">
-                <p>مقدار الزيادة المحسوب: {formatEGP(newCapitalValue - company.capital)} ج.م</p>
-                <p>قيمة الحصة / السهم الجديدة المحسوبة: {formatEGP(newShareValue)} ج.م</p>
+                <p>مقدار الزيادة المحسوب: {formatEGP(newCapitalValue - company.capital)} ج.م ({amountWords(newCapitalValue - company.capital)})</p>
+                <p>عدد الحصص / الأسهم الجديد: {formatEGP(newShareCountValue)} ({shareWords(newShareCountValue, company.company_type === "jsc" ? "سهم" : "حصة")})</p>
+                <p>قيمة الحصة / السهم الجديدة المحسوبة: {formatEGP(newShareValue)} ج.م ({amountWords(newShareValue)})</p>
               </div>
             </div>
           )}
@@ -757,7 +858,7 @@ export function AssemblyWizard({
               <label className="text-xs font-bold text-slate-600">
                 الشريك المتنازل
                 <select value={transferSellerId} onChange={(e) => updateTransferValues({ transferSellerId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-                  {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name} — {formatEGP(partner.shares)} حصة</option>)}
+                  {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name} — {formatEGP(partner.shares)} حصة ({shareWords(partner.shares, "حصة")})</option>)}
                 </select>
               </label>
               <label className="text-xs font-bold text-slate-600">
@@ -780,7 +881,7 @@ export function AssemblyWizard({
                 <div className="sm:col-span-2 rounded-lg bg-white p-2 text-xs text-slate-700">
                   {computedTransfers.map((transfer, index) => (
                     <p key={`${transfer.seller_name}-${transfer.buyer_name}-${index}`}>
-                      التنازل المحسوب: {transfer.seller_name} ← {transfer.buyer_name} ({formatEGP(transfer.shares)} حصة)
+                      التنازل المحسوب: {transfer.seller_name} ← {transfer.buyer_name} ({formatEGP(transfer.shares)} حصة، {shareWords(transfer.shares, "حصة")})
                     </p>
                   ))}
                 </div>
@@ -884,14 +985,14 @@ export function AssemblyWizard({
                 <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-1">
                   <p className="font-extrabold text-amber-900">عقود البيع والتنازل المحسوبة تلقائياً ({computedTransfers.length}):</p>
                   {computedTransfers.map((t, i) => (
-                    <p key={i}>• عقد {i + 1}: {t.seller_name} ← {t.buyer_name} ({t.shares} حصة بقيمة {formatEGP(t.nominal_value)} ج.م)</p>
+                    <p key={i}>• عقد {i + 1}: {t.seller_name} ← {t.buyer_name} ({t.shares} حصة، {shareWords(t.shares, "حصة")} بقيمة {formatEGP(t.nominal_value)} ج.م، {amountWords(t.nominal_value)})</p>
                   ))}
                 </div>
               )}
             </div>
           )}
 
-          {selectedPresets.length > 0 && (
+          {(selectedPresets.length > 0 || isOpc || waiver100) && (
             <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
               <label className="block text-xs font-extrabold text-slate-800">معاينة نص القرارات القانونية</label>
               <textarea
@@ -905,6 +1006,8 @@ export function AssemblyWizard({
             </div>
           )}
         </div>
+
+        <GafiChecklist items={gafiChecklistItems} />
 
         {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
 

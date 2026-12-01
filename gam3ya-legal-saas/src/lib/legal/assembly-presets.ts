@@ -1,4 +1,5 @@
 import { formatEGP } from "@/lib/utils";
+import { tafqeetEGP, tafqeetShares } from "@/lib/legal/tafqeet";
 import type { CompanyRecord, PartnerRecord } from "@/types/legal";
 
 export const ASSEMBLY_PRESETS = [
@@ -34,20 +35,29 @@ export interface AssemblyPresetValues {
 
 type PresetCompany = Pick<
   CompanyRecord,
-  "name_ar" | "address" | "purpose_text" | "capital" | "total_shares" | "share_value" | "article_mapping"
+  "name_ar" | "address" | "purpose_text" | "capital" | "total_shares" | "share_value" | "article_mapping" | "company_type"
 > & { partners: PartnerRecord[] };
 
 const placeholder = "....................";
+const amount = (value: number) => Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER / 100
+  ? `${formatEGP(value)} جنيه مصري (${tafqeetEGP(value)})`
+  : "قيمة غير صالحة";
+const shareCount = (value: number, unit: "حصة" | "سهم") =>
+  Number.isSafeInteger(value) && value >= 0 && value <= 999_999_999_999_999
+    ? `${formatEGP(value)} ${unit} (${tafqeetShares(value, unit)})`
+    : "عدد غير صالح";
 
 export function buildAssemblyResolutionText(
   company: PresetCompany,
   selectedPresets: AssemblyPresetId[],
   values: AssemblyPresetValues,
-  delegates: string
+  delegates: string,
+  fullCapitalAttendance = false
 ) {
   const orderedPresets = ASSEMBLY_PRESETS
     .map((preset) => preset.id)
     .filter((presetId) => selectedPresets.includes(presetId));
+  const ownershipUnit = company.company_type === "jsc" ? "سهم" : "حصة";
   const resolutions = orderedPresets.map((presetId) => {
     switch (presetId) {
       case "headquarters":
@@ -92,9 +102,9 @@ export function buildAssemblyResolutionText(
         const newShareValue = newShareCount > 0 ? newCapital / newShareCount : 0;
         return [
           `تعديل المادة (${company.article_mapping.capital}) الخاصة برأس المال.`,
-          `قبل التعديل: رأس المال ${formatEGP(company.capital)} جنيه مصري موزع على ${formatEGP(company.total_shares)} حصة/سهم، قيمة كل منها ${formatEGP(company.share_value)} جنيه مصري.`,
-          `مقدار الزيادة: ${formatEGP(increaseAmount)} جنيه مصري.`,
-          `بعد التعديل: يصبح رأس المال ${formatEGP(Number.isFinite(newCapital) ? newCapital : 0)} جنيه مصري موزعاً على ${formatEGP(Number.isFinite(newShareCount) ? newShareCount : 0)} حصة/سهم، قيمة كل منها ${formatEGP(newShareValue)} جنيه مصري.`,
+          `قبل التعديل: رأس المال ${amount(company.capital)} موزع على ${shareCount(company.total_shares, ownershipUnit)}، قيمة كل منها ${amount(company.share_value)}.`,
+          `مقدار الزيادة: ${amount(increaseAmount)}.`,
+          `بعد التعديل: يصبح رأس المال ${amount(Number.isFinite(newCapital) ? newCapital : 0)} موزعاً على ${shareCount(Number.isFinite(newShareCount) ? newShareCount : 0, ownershipUnit)}، قيمة كل منها ${amount(newShareValue)}.`,
         ].join("\n");
       }
       case "share_transfer": {
@@ -107,16 +117,28 @@ export function buildAssemblyResolutionText(
         const buyerAfter = (buyer?.shares || 0) + (Number.isFinite(transferCount) ? transferCount : 0);
         return [
           `إثبات التنازل عن الحصص وتعديل هيكل الشركاء.`,
-          `قبل التعديل: يملك السيد/ ${seller?.full_name || placeholder} عدد ${formatEGP(seller?.shares || 0)} حصة، ويملك المشتري ${formatEGP(buyer?.shares || 0)} حصة.`,
-          `بعد التعديل: يتنازل السيد/ ${seller?.full_name || placeholder} إلى السيد/ ${values.buyerName.trim() || placeholder}، رقم الهوية ${values.buyerId.trim() || placeholder}، الجنسية ${values.buyerNationality.trim() || placeholder}، عن عدد ${formatEGP(Number.isFinite(transferCount) ? transferCount : 0)} حصة؛ ليصبح رصيد المتنازل ${formatEGP(sellerRemaining)} حصة ورصيد المشتري ${formatEGP(buyerAfter)} حصة.`,
+          `قبل التعديل: يملك السيد/ ${seller?.full_name || placeholder} عدد ${shareCount(seller?.shares || 0, "حصة")}، ويملك المشتري ${shareCount(buyer?.shares || 0, "حصة")}.`,
+          `بعد التعديل: يتنازل السيد/ ${seller?.full_name || placeholder} إلى السيد/ ${values.buyerName.trim() || placeholder}، رقم الهوية ${values.buyerId.trim() || placeholder}، الجنسية ${values.buyerNationality.trim() || placeholder}، عن عدد ${shareCount(Number.isFinite(transferCount) ? transferCount : 0, "حصة")}؛ ليصبح رصيد المتنازل ${shareCount(sellerRemaining, "حصة")} ورصيد المشتري ${shareCount(buyerAfter, "حصة")}.`,
         ].join("\n");
       }
     }
   });
 
-  if (resolutions.length === 0) return "";
+  const isSoleOwnerCompany = company.company_type === "opc";
+  if (resolutions.length === 0) {
+    if (isSoleOwnerCompany) return "محضر قرارات مالك الشركة (شركة شخص واحد):";
+    return fullCapitalAttendance
+      ? `قرارات الجمعية العامة غير العادية:\nانعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة.`
+      : "";
+  }
+  if (fullCapitalAttendance && !isSoleOwnerCompany) {
+    resolutions.push("انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة.");
+  }
   resolutions.push(
     `ويُفوَّض السيد/ ${delegates.trim() || "مفوض مكتب المحاماة"} في إنهاء إجراءات التوثيق والتصديق والتأشير بهذه التعديلات في السجل التجاري أمام الجهات المختصة.`
   );
-  return `قرارات الجمعية العامة غير العادية:\n${resolutions.join("\n\n")}`;
+  const heading = isSoleOwnerCompany
+    ? "محضر قرارات مالك الشركة (شركة شخص واحد):"
+    : "قرارات الجمعية العامة غير العادية:";
+  return `${heading}\n${resolutions.join("\n\n")}`;
 }

@@ -1,5 +1,5 @@
 import type { AssemblyInput, ValidationIssue, ValidationReport } from "@/types/legal";
-import { diffDays, formatDateDMY, getArabicDayName, isForeignNationality } from "@/lib/utils";
+import { formatDateDMY, getArabicDayName, isForeignNationality } from "@/lib/utils";
 import {
   DEFAULT_EGYPT_HOLIDAYS_2026_2027,
   INDUSTRIAL_CHAMBERS_19,
@@ -8,10 +8,12 @@ import {
   type IndustrialChamberRule,
 } from "./constants";
 import { computeShareTransfers } from "./transfers";
+import { validateAssemblyQuorum } from "./quorum-validator";
 
 export interface ValidatorContext {
   holidays?: Array<{ date: string; name_ar: string }>;
   chambers?: IndustrialChamberRule[];
+  approvingPartners?: AssemblyInput["old_partners"];
 }
 
 function isWeekendInEgypt(isoDate: string): { isWeekend: boolean; dayName: string } {
@@ -88,10 +90,16 @@ export function validateAssemblyCompliance(
     }
   }
 
-  // 2. فحص مهلة الدعوات (15 يوماً للجمعيات غير العادية في ش.ذ.م.م و ش.م.م)
+  // 2. فحص مهلة الدعوات للجمعيات غير العادية في ش.ذ.م.م وشركات المساهمة
   if (ctype === "llc" || ctype === "jsc") {
+    const totalAttendanceShares = old_partners.reduce((sum, partner) => sum + partner.shares, 0);
+    const actualAttendees = input.attending_partners ?? (
+      voting_summary.attending_shares_percentage >= 100 ? old_partners : []
+    );
+    const actualPresentShares = actualAttendees.reduce((sum, partner) => sum + partner.shares, 0);
+    const fullCapitalAttendance = totalAttendanceShares > 0 && actualPresentShares >= totalAttendanceShares;
     if (input.is_100_percent_waiver) {
-      if (voting_summary.attending_shares_percentage < 100) {
+      if (!fullCapitalAttendance || voting_summary.attending_shares_percentage < 100) {
         issues.push({
           code: "INVALID_WAIVER_NOT_100",
           level: "error",
@@ -100,6 +108,8 @@ export function validateAssemblyCompliance(
           legal_reference: "قانون 159 لسنة 1981 ولائحته التنفيذية",
         });
       }
+    } else if (fullCapitalAttendance) {
+      // Full-capital attendance waives the notice requirement automatically.
     } else if (!input.invitation_date) {
       issues.push({
         code: "MISSING_INVITATION_DATE",
@@ -124,17 +134,6 @@ export function validateAssemblyCompliance(
           level: "error",
           title: `تاريخ الدعوات يوافق عطلة رسمية (${invHoliday})`,
           message: `تاريخ الدعوة (${formatDateDMY(input.invitation_date)}) يوافق "${invHoliday}".`,
-        });
-      }
-      const requiredDays = company.invitation_notice_days || 15;
-      const actualGap = diffDays(input.invitation_date, input.assembly_date);
-      if (actualGap < requiredDays) {
-        issues.push({
-          code: "INSUFFICIENT_NOTICE_PERIOD",
-          level: "error",
-          title: "مهلة الدعوة للجمعية غير مستوفاة",
-          message: `الفرق بين تاريخ الدعوة والجمعية (${actualGap} يوم)، بينما يشترط القانون/العقد مهلة لا تقل عن (${requiredDays} يوماً).`,
-          legal_reference: "اللائحة التنفيذية للقانون 159 لسنة 1981",
         });
       }
     }
@@ -378,52 +377,7 @@ export function validateAssemblyCompliance(
     }
   }
 
-  // 5. فحص النصاب القانوني والتصويت (ش.ذ.م.م + ش.م.م)
-  if (ctype === "llc" || ctype === "jsc") {
-    const minAttendance = input.meeting_number === 1 ? 50 : 25;
-    if (voting_summary.attending_shares_percentage < minAttendance) {
-      issues.push({
-        code: "QUORUM_NOT_MET",
-        level: "error",
-        title: "عدم اكتمال النصاب القانوني لانعقاد الجمعية غير العادية",
-        message: `نسبة الحضور (${voting_summary.attending_shares_percentage}%) أقل من الحد الأدنى للاجتماع ${input.meeting_number === 1 ? "الأول (50%)" : "الثاني (25%)"}.`,
-        legal_reference: "المادة 70 من القانون 159 لسنة 1981",
-      });
-    }
-    if (amendments.change_nationality || amendments.increase_obligations) {
-      if (voting_summary.approval_shares_percentage < 100) {
-        issues.push({
-          code: "UNANIMITY_REQUIRED",
-          level: "error",
-          title: "يتطلب هذا القرار الإجماع (100%)",
-          message: "تغيير جنسية الشركة أو زيادة التزامات الشركاء يستوجب موافقة 100% من رأس المال.",
-        });
-      }
-    } else if (
-      amendments.modify_purpose ||
-      amendments.capital_modification ||
-      amendments.dissolution_or_merger ||
-      amendments.legal_form_transformation
-    ) {
-      if (voting_summary.approval_shares_percentage < 75) {
-        issues.push({
-          code: "SUPERMAJORITY_75_REQUIRED",
-          level: "error",
-          title: "يتطلب هذا القرار أغلبية ثلاثة أرباع رأس المال (75%)",
-          message: `نسبة الموافقة (${voting_summary.approval_shares_percentage}%) أقل من 75% المطلوبة لتعديل الغرض أو رأس المال أو التحول أو الدمج أو الحل.`,
-          legal_reference: "المادتان 70 و 136 من القانون 159 لسنة 1981",
-        });
-      }
-    } else if (voting_summary.approval_shares_percentage < 66.67) {
-      issues.push({
-        code: "MAJORITY_TWO_THIRDS_REQUIRED",
-        level: "error",
-        title: "أغلبية التصويت أقل من ثلثي الحصص/الأسهم الممثلة",
-        message: "قرارات الجمعية غير العادية تتطلب أغلبية ثلثي الحصص الممثلة على الأقل.",
-        legal_reference: "المادة 70 من القانون 159 لسنة 1981",
-      });
-    }
-  }
+  issues.push(...validateAssemblyQuorum(input, ctx.approvingPartners));
 
   // 6. فحص وجود مدير / ممثل إداري واحد على الأقل
   const effectiveManagers = activePartners.filter((p) => p.is_manager || p.partner_role_type === "branch_manager" || p.partner_role_type === "board_chairman");

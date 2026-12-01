@@ -4,6 +4,7 @@ import { validateAssemblyCompliance } from "../validator";
 import { buildManagementGrammar } from "../grammar";
 import { verifyPaymobHmac } from "@/lib/payments/paymob";
 import { DEFAULT_ARTICLE_MAPPING, type AssemblyInput } from "@/types/legal";
+import { isValidEgyptianNationalId } from "../quorum-validator";
 
 function makeBaseInput(): AssemblyInput {
   return {
@@ -93,7 +94,7 @@ describe("Egyptian Corporate Legal Engine (All 7 Legal Forms + Nov 2026 Amendmen
     expect(report.issues.some((i) => i.code === "LIMITED_PARTNER_MANAGEMENT_BAN")).toBe(true);
   });
 
-  it("requires a 75% vote and consistent share value for capital increases", () => {
+  it("warns when an LLC capital-change vote is below 75% and checks share value", () => {
     const input = makeBaseInput();
     input.amendments.capital_modification = true;
     input.amendments.capital_increase = {
@@ -104,12 +105,78 @@ describe("Egyptian Corporate Legal Engine (All 7 Legal Forms + Nov 2026 Amendmen
     input.voting_summary.approval_shares_percentage = 70;
 
     const report = validateAssemblyCompliance(input);
-    expect(report.issues.some((issue) => issue.code === "SUPERMAJORITY_75_REQUIRED")).toBe(true);
+    expect(report.issues.some((issue) => issue.code === "LLC_APPROVAL_THRESHOLD_WARNING" && issue.level === "warning")).toBe(true);
+    expect(report.issues.find((issue) => issue.code === "LLC_APPROVAL_THRESHOLD_WARNING")?.message).toContain("تطبق أي نسبة أعلى يقررها عقد الشركة");
     expect(report.issues.some((issue) => issue.code === "CAPITAL_SHARE_VALUE_MISMATCH")).toBe(false);
 
     input.amendments.capital_increase.new_share_value = 120;
     const invalidReport = validateAssemblyCompliance(input);
     expect(invalidReport.issues.some((issue) => issue.code === "CAPITAL_SHARE_VALUE_MISMATCH")).toBe(true);
+  });
+
+  it("enforces JSC quorum and the 75% capital-change vote", () => {
+    const input = makeBaseInput();
+    input.company.company_type = "jsc";
+    input.meeting_number = 1;
+    input.voting_summary.attending_shares_percentage = 40;
+    input.voting_summary.approval_shares_percentage = 70;
+    input.amendments.capital_modification = true;
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "QUORUM_NOT_MET" && issue.level === "error")).toBe(true);
+    expect(report.issues.some((issue) => issue.code === "SUPERMAJORITY_75_REQUIRED" && issue.level === "error")).toBe(true);
+  });
+
+  it("requires 21 days' notice for JSC meetings and validates Egyptian National ID dates", () => {
+    const input = makeBaseInput();
+    input.company.company_type = "jsc";
+    input.invitation_date = "2026-10-25";
+    input.voting_summary.attending_shares_percentage = 60;
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "INVITATION_NOTICE_WARNING")).toBe(true);
+    expect(isValidEgyptianNationalId("29001010000001")).toBe(true);
+    expect(isValidEgyptianNationalId("29002310000001")).toBe(false);
+    expect(isValidEgyptianNationalId("٢٩٠٠١٠١٠٠٠٠٠٠١")).toBe(true);
+  });
+
+  it("does not apply meeting quorum or invitation rules to a sole-owner company", () => {
+    const input = makeBaseInput();
+    input.company.company_type = "opc";
+    input.old_partners = [{ ...input.old_partners[0], shares: 1000 }];
+    input.new_partners = input.old_partners;
+    input.amendments.modify_shares = false;
+    input.amendments.modify_management = false;
+    input.invitation_date = undefined;
+    input.is_100_percent_waiver = false;
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "QUORUM_NOT_MET")).toBe(false);
+    expect(report.issues.some((issue) => issue.code === "MISSING_INVITATION_DATE")).toBe(false);
+  });
+
+  it("automatically waives invitation requirements when the full capital is present", () => {
+    const input = makeBaseInput();
+    input.invitation_date = undefined;
+    input.is_100_percent_waiver = false;
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "MISSING_INVITATION_DATE")).toBe(false);
+    expect(report.issues.some((issue) => issue.code === "INVITATION_NOTICE_WARNING")).toBe(false);
+  });
+
+  it("blocks malformed Egyptian IDs and warns for non-Egyptian partners", () => {
+    const input = makeBaseInput();
+    input.new_partners[0].id_number = "123";
+    input.new_partners[1].nationality = "أمريكي";
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "EGYPTIAN_NATIONAL_ID_INVALID" && issue.level === "error")).toBe(true);
+    expect(report.issues.some((issue) =>
+      issue.code === "FOREIGN_PARTNER_SECURITY_CLEARANCE" &&
+      issue.level === "warning" &&
+      issue.message.includes("يلزم استيفاء نموذج الاستعلام الأمني")
+    )).toBe(true);
   });
 
   it("enforces Foreign Branch minimum 5,000 EGP capital under Arts. 165-173", () => {

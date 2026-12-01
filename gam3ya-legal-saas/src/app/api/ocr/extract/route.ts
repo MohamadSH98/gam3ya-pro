@@ -4,6 +4,8 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { extractCompanyWithLocalAI } from "@/lib/ocr/local-ai";
 import { recordAuditLog } from "@/lib/security/audit";
 
+export const maxDuration = 60;
+
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10MB
 
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ data, modeUsed, modelUsed }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "تعذر قراءة المستند عبر الذكاء الاصطناعي المحلي.";
+    console.error("[ocr] Extraction failed", { reason: message });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

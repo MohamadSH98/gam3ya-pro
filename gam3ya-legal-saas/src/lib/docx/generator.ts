@@ -25,6 +25,8 @@ import {
 import { LAW_CITATIONS } from "@/lib/legal/constants";
 import { buildManagementGrammar, formatPartnerReference, formatPartnerShortName } from "@/lib/legal/grammar";
 import { computeShareTransfers } from "@/lib/legal/transfers";
+import { getGafiChecklistItems } from "@/lib/legal/gafi-checklist";
+import { tafqeetEGP, tafqeetShares } from "@/lib/legal/tafqeet";
 
 export interface GeneratedDocFile {
   docType: string;
@@ -148,17 +150,34 @@ async function packDoc(title: string, companyHeader: string, companyFooter: stri
   return Buffer.from(await Packer.toBuffer(doc));
 }
 
+function legalMoney(value: number, blank: boolean): string {
+  if (blank) return "***";
+  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER / 100) {
+    return `${String(value)} ج.م (قيمة خارج نطاق التفقيط)`;
+  }
+  return `${formatEGP(value)} ج.م (${tafqeetEGP(value)})`;
+}
+
+function legalShareCount(value: number, unit: "حصة" | "سهم", blank: boolean): string {
+  if (blank) return "***";
+  if (!Number.isSafeInteger(value) || value < 0 || value > 999_999_999_999_999) {
+    return `${formatEGP(value)} ${unit} (عدد غير صالح)`;
+  }
+  return `${formatEGP(value)} ${unit} (${tafqeetShares(value, unit)})`;
+}
+
 function buildSharesTable(partners: PartnerRecord[], totalShares: number, shareValue: number, blank: boolean, unitLabel = "عدد الحصص"): Table {
   const s = (v: string | number) => (blank ? "***" : String(v));
+  const shareUnit = unitLabel.includes("الأسهم") ? "سهم" : "حصة";
   const rows = partners.map((pt, i) => [
     String(i + 1),
     s(pt.full_name),
     s(pt.partner_type === "legal" ? "شخص اعتباري" : pt.nationality),
-    s(pt.shares),
-    s(formatEGP(pt.shares * shareValue)),
+    legalShareCount(pt.shares, shareUnit, blank),
+    legalMoney(pt.shares * shareValue, blank),
     `${s(totalShares > 0 ? Math.round((pt.shares / totalShares) * 10000) / 100 : 0)}%`,
   ]);
-  rows.push(["-", "الإجمالي", "-", s(totalShares), s(formatEGP(totalShares * shareValue)), "100%"]);
+  rows.push(["-", "الإجمالي", "-", legalShareCount(totalShares, shareUnit, blank), legalMoney(totalShares * shareValue, blank), "100%"]);
   return buildRtlTable(["م", "الاسم", "الصفة / الجنسية", unitLabel, "القيمة (ج.م)", "النسبة"], rows);
 }
 
@@ -181,6 +200,11 @@ export async function generateAssemblyDocumentsBundle(
   const art = company.article_mapping;
   const lawText = LAW_CITATIONS[company.law_type];
   const ctype = company.company_type;
+  const totalOwnedShares = old_partners.reduce((sum, partner) => sum + partner.shares, 0);
+  const presentShares = attendingPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const waiverApplies = (ctype === "llc" || ctype === "jsc") &&
+    totalOwnedShares > 0 &&
+    presentShares >= totalOwnedShares;
 
   const baseName = ctype === "opc" && !company.name_ar.includes("شخص واحد")
     ? `${company.name_ar} (شركة شخص واحد ذات مسئولية محدودة)`
@@ -219,8 +243,8 @@ export async function generateAssemblyDocumentsBundle(
     const minutesBody: (Paragraph | Table)[] = [
       p(`إنه في يوم ${star(dayName)} الموافق ${star(formattedDate)}، الساعة ${star(input.assembly_time)}، انعقد اجتماع الجمعية العامة غير العادية (الاجتماع رقم ${input.meeting_number}) لشركة ${star(baseName)} (ش.ذ.م.م خاضعة لأحكام ${lawText})، المقيدة بالسجل التجاري رقم ${star(company.register_number)} ${star(company.register_office)}، بمقر ${star(input.assembly_location ?? company.address)}.`),
       p(`ترأس الاجتماع ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"}، وتولى أمانة السر ${star(firmFixedData.secretary)}، وكل من ${star(firmFixedData.teller1)} و${star(firmFixedData.teller2)} كفارزين للأصوات.`),
-      p(input.is_100_percent_waiver
-        ? `وحيث حضر الاجتماع شركاء يمثلون نسبة 100% من رأس المال، أقر الحاضرون بالتنازل عن مهلة توجيه الدعوات وصحة انعقاد الجمعية قانوناً.`
+      p(waiverApplies
+        ? `انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة.`
         : `وبعد مراجعة حافظة الدعوات المؤرخة في ${star(formattedInviteDate)} وكشف الحضور، تبين حضور شركاء يمثلون نسبة ${star(input.voting_summary.attending_shares_percentage)}% من رأس المال واكتمال النصاب القانوني.`),
       p("قرارات الجمعية العامة غير العادية:", { bold: true }),
     ];
@@ -232,7 +256,7 @@ export async function generateAssemblyDocumentsBundle(
       minutesBody.push(buildSharesTable(new_partners, company.total_shares, company.share_value, blank));
     }
     if (amendments.capital_increase) {
-      minutesBody.push(p(`• تعديل المادة (${art.capital}): زيادة رأس المال من ${star(formatEGP(company.capital))} إلى ${star(formatEGP(capitalAfter))} ج.م، وزيادة عدد الحصص/الأسهم من ${star(company.total_shares)} إلى ${star(sharesAfter)}، بقيمة اسمية جديدة ${star(formatEGP(shareValueAfter))} ج.م للحصة/السهم.`));
+      minutesBody.push(p(`• تعديل المادة (${art.capital}): زيادة رأس المال من ${legalMoney(company.capital, blank)} إلى ${legalMoney(capitalAfter, blank)}، وزيادة عدد الحصص من ${legalShareCount(company.total_shares, "حصة", blank)} إلى ${legalShareCount(sharesAfter, "حصة", blank)}، بقيمة اسمية جديدة ${legalMoney(shareValueAfter, blank)} للحصة.`));
     }
     if (amendments.modify_management) {
       minutesBody.push(p(`• تعديل المادتين (${art.management_appointment} و ${art.management_powers}): ${mgmtGrammar.appointmentClause} ${mgmtGrammar.powersClause}`));
@@ -251,8 +275,8 @@ export async function generateAssemblyDocumentsBundle(
       p(`حرر هذا العقد بتاريخ ${star(formattedDate)} بين الشركاء في شركة ${star(baseName)} (عقد تأسيس مؤرخ في ${star(formatDateDMY(company.contract_date))}، تصديق رقم ${star(company.notarization_number)}).`),
     ];
     if (amendments.capital_increase) {
-      amendBody.push(p(`المادة (${art.capital}) قبل التعديل: رأس المال ${star(formatEGP(company.capital))} ج.م، موزعاً على ${star(company.total_shares)} حصة بقيمة اسمية ${star(formatEGP(company.share_value))} ج.م للحصة.`));
-      amendBody.push(p(`المادة (${art.capital}) بعد التعديل: رأس المال ${star(formatEGP(capitalAfter))} ج.م، موزعاً على ${star(sharesAfter)} حصة بقيمة اسمية ${star(formatEGP(shareValueAfter))} ج.م للحصة.`));
+      amendBody.push(p(`المادة (${art.capital}) قبل التعديل: رأس المال ${legalMoney(company.capital, blank)}، موزعاً على ${legalShareCount(company.total_shares, "حصة", blank)} بقيمة اسمية ${legalMoney(company.share_value, blank)} للحصة.`));
+      amendBody.push(p(`المادة (${art.capital}) بعد التعديل: رأس المال ${legalMoney(capitalAfter, blank)}، موزعاً على ${legalShareCount(sharesAfter, "حصة", blank)} بقيمة اسمية ${legalMoney(shareValueAfter, blank)} للحصة.`));
     }
     if (amendments.modify_name) amendBody.push(p(`المادة (${art.name}) بعد التعديل: اسم الشركة «${star(amendments.new_name_ar)}».`, { bold: true }));
     if (amendments.modify_purpose) amendBody.push(p(`المادة (${art.purpose}) بعد التعديل: ${star(amendments.new_purpose_text)}.`));
@@ -272,7 +296,7 @@ export async function generateAssemblyDocumentsBundle(
       transfers.forEach((tr, idx) => {
         salesBody.push(
           p(`عقد بيع وتنازل عن حصص رقم (${idx + 1})`, { bold: true }),
-          p(`بتاريخ ${star(formattedDate)}، باع وتنازل الطرف الأول (البائع): ${star(tr.seller_name)} (${star(tr.seller_nationality)} - هوية/سجل: ${star(tr.seller_id_number)}) إلى الطرف الثاني (المشتري): ${star(tr.buyer_name)} (${star(tr.buyer_nationality)} - هوية/سجل: ${star(tr.buyer_id_number)} - عنوان: ${star(tr.buyer_address)}) عن عدد (${star(tr.shares)}) حصة بقيمة اسمية ${star(formatEGP(tr.nominal_value))} ج.م وبثمن بيع متفق عليه قدره ${star(formatEGP(tr.actual_price))} ج.م مقبوض بالكامل.`),
+          p(`بتاريخ ${star(formattedDate)}، باع وتنازل الطرف الأول (البائع): ${star(tr.seller_name)} (${star(tr.seller_nationality)} - هوية/سجل: ${star(tr.seller_id_number)}) إلى الطرف الثاني (المشتري): ${star(tr.buyer_name)} (${star(tr.buyer_nationality)} - هوية/سجل: ${star(tr.buyer_id_number)} - عنوان: ${star(tr.buyer_address)}) عن عدد ${legalShareCount(tr.shares, "حصة", blank)} بقيمة اسمية ${legalMoney(tr.nominal_value, blank)} وبثمن بيع متفق عليه قدره ${legalMoney(tr.actual_price, blank)} مقبوض بالكامل.`),
           p("توقيع البائع: ......................     توقيع المشتري: ......................", { spaceAfter: 240 })
         );
       });
@@ -292,19 +316,21 @@ export async function generateAssemblyDocumentsBundle(
       fileName: `04_كشف_الحضور_${suffix}.docx`,
       buffer: await packDoc("كشف حضور الشركاء والمديرين", headerLine, footerLine, [
         p(`تاريخ الانعقاد: ${star(formattedDate)}`),
-        buildRtlTable(["م", "الاسم", "الصفة", "الحصص", "التوقيع"], attendingPartners.map((pt, i) => [String(i + 1), star(pt.full_name), pt.is_manager ? "شريك ومدير" : "شريك", star(pt.shares), ""])),
+        buildRtlTable(["م", "الاسم", "الصفة", "الحصص", "التوقيع"], attendingPartners.map((pt, i) => [String(i + 1), star(pt.full_name), pt.is_manager ? "شريك ومدير" : "شريك", legalShareCount(pt.shares, "حصة", blank), ""])),
       ]),
     });
 
-    const recipients = old_partners.filter((pt) => pt.id !== callingManager?.id);
-    files.push({
-      docType: "invitation_receipt",
-      fileName: `05_حافظة_استلام_الدعوات_${suffix}.docx`,
-      buffer: await packDoc("حافظة تسليم واستلام دعوات الجمعية", headerLine, footerLine, [
-        p(`المرسل الداعي للاجتماع: ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"} — تاريخ التسليم: ${star(formattedInviteDate)}`),
-        buildRtlTable(["م", "اسم الشريك المستلم", "تاريخ الاستلام", "التوقيع"], recipients.length > 0 ? recipients.map((pt, i) => [String(i + 1), star(pt.full_name), star(formattedInviteDate), ""]) : [["-", "لا يوجد شركاء آخرون غير المدير الداعي", "-", "-"]]),
-      ]),
-    });
+    if (!waiverApplies) {
+      const recipients = old_partners.filter((pt) => pt.id !== callingManager?.id);
+      files.push({
+        docType: "invitation_receipt",
+        fileName: `05_حافظة_استلام_الدعوات_${suffix}.docx`,
+        buffer: await packDoc("حافظة تسليم واستلام دعوات الجمعية", headerLine, footerLine, [
+          p(`المرسل الداعي للاجتماع: ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"} — تاريخ التسليم: ${star(formattedInviteDate)}`),
+          buildRtlTable(["م", "اسم الشريك المستلم", "تاريخ الاستلام", "التوقيع"], recipients.length > 0 ? recipients.map((pt, i) => [String(i + 1), star(pt.full_name), star(formattedInviteDate), ""]) : [["-", "لا يوجد شركاء آخرون غير المدير الداعي", "-", "-"]]),
+        ]),
+      });
+    }
 
     files.push({
       docType: "gafi_invitation",
@@ -324,14 +350,14 @@ export async function generateAssemblyDocumentsBundle(
     const owner = new_partners[0] || old_partners[0];
     files.push({
       docType: "owner_decision",
-      fileName: `01_قرار_مالك_شركة_شخص_واحد_${suffix}.docx`,
-      buffer: await packDoc("قرار مالك شركة شخص واحد ذات مسئولية محدودة", headerLine, footerLine, [
-        p(`في يوم ${star(dayName)} الموافق ${star(formattedDate)}، قرر مالك شركة ${star(baseName)} الخاضعة لأحكام ${lawText}:`),
+      fileName: `01_محضر_قرارات_مالك_الشركة_شخص_واحد_${suffix}.docx`,
+      buffer: await packDoc("محضر قرارات مالك الشركة (شركة شخص واحد)", headerLine, footerLine, [
+        p(`في يوم ${star(dayName)} الموافق ${star(formattedDate)}، حرر مالك شركة ${star(baseName)} الخاضعة لأحكام ${lawText} قراراته الآتية:`),
         ...(amendments.modify_name ? [p(`• تعديل المادة (${art.name}): تعديل الاسم إلى «${star(amendments.new_name_ar)} (شركة شخص واحد ذات مسئولية محدودة)».`)] : []),
         ...(amendments.modify_purpose ? [p(`• تعديل المادة (${art.purpose}): تعديل الغرض إلى: ${star(amendments.new_purpose_text)}.`)] : []),
         ...(amendments.modify_address ? [p(`• تعديل المادة (${art.address}): نقل المقر إلى: ${star(amendments.new_address)}.`)] : []),
-        ...(amendments.modify_shares ? [p(`• نقل ملكية كامل رأس المال (${star(formatEGP(company.capital))} ج.م) إلى ${owner ? formatPartnerReference(owner, blank) : "***"}، والتأشير خلال 90 يوماً وفق المادة 129 مكرراً (6).`)] : []),
-        ...(amendments.capital_increase ? [p(`• تعديل المادة (${art.capital}): زيادة رأس المال من ${star(formatEGP(company.capital))} إلى ${star(formatEGP(capitalAfter))} ج.م، وزيادة عدد الحصص من ${star(company.total_shares)} إلى ${star(sharesAfter)}، بقيمة اسمية ${star(formatEGP(shareValueAfter))} ج.م للحصة.`)] : []),
+        ...(amendments.modify_shares ? [p(`• نقل ملكية كامل رأس المال (${legalMoney(company.capital, blank)}) إلى ${owner ? formatPartnerReference(owner, blank) : "***"}، والتأشير خلال 90 يوماً وفق المادة 129 مكرراً (6).`)] : []),
+        ...(amendments.capital_increase ? [p(`• تعديل المادة (${art.capital}): زيادة رأس المال من ${legalMoney(company.capital, blank)} إلى ${legalMoney(capitalAfter, blank)}، وزيادة عدد الحصص من ${legalShareCount(company.total_shares, "حصة", blank)} إلى ${legalShareCount(sharesAfter, "حصة", blank)}، بقيمة اسمية ${legalMoney(shareValueAfter, blank)} للحصة.`)] : []),
         ...(amendments.modify_management ? [p(`• الإدارة: ${mgmtGrammar.appointmentClause} ${mgmtGrammar.powersClause}`)] : []),
         p(`• تفويض السادة/ ${star(firmFixedData.delegates)} لإنهاء الإجراءات أمام هيئة الاستثمار.`),
       ]),
@@ -343,8 +369,8 @@ export async function generateAssemblyDocumentsBundle(
       buffer: await packDoc("مشروع تعديل النظام الأساسي (شركة شخص واحد)", headerLine, footerLine, [
         p(`شركة: ${star(activeCompanyName)} | المقر: ${star(activeAddress)} | الغرض: ${star(activePurpose)}`),
         ...(amendments.capital_increase ? [
-          p(`المادة (${art.capital}) قبل التعديل: رأس المال ${star(formatEGP(company.capital))} ج.م على ${star(company.total_shares)} حصة بقيمة اسمية ${star(formatEGP(company.share_value))} ج.م للحصة.`),
-          p(`المادة (${art.capital}) بعد التعديل: رأس المال ${star(formatEGP(capitalAfter))} ج.م على ${star(sharesAfter)} حصة بقيمة اسمية ${star(formatEGP(shareValueAfter))} ج.م للحصة.`),
+          p(`المادة (${art.capital}) قبل التعديل: رأس المال ${legalMoney(company.capital, blank)} على ${legalShareCount(company.total_shares, "حصة", blank)} بقيمة اسمية ${legalMoney(company.share_value, blank)} للحصة.`),
+          p(`المادة (${art.capital}) بعد التعديل: رأس المال ${legalMoney(capitalAfter, blank)} على ${legalShareCount(sharesAfter, "حصة", blank)} بقيمة اسمية ${legalMoney(shareValueAfter, blank)} للحصة.`),
         ] : []),
         ...(amendments.capital_increase ? [p("هيكل الحصص قبل الزيادة:", { bold: true })] : []),
         buildSharesTable(activePartners, company.total_shares, company.share_value, blank),
@@ -358,7 +384,7 @@ export async function generateAssemblyDocumentsBundle(
         docType: "opc_sale",
         fileName: `03_عقد_بيع_كامل_ملكية_شخص_واحد_${suffix}.docx`,
         buffer: await packDoc("عقد بيع وتنازل عن كامل رأس مال شركة شخص واحد", headerLine, footerLine, [
-          p(`بتاريخ ${star(formattedDate)}، تنازل ${formatPartnerReference(old_partners[0], blank)} إلى ${formatPartnerReference(new_partners[0], blank)} عن كامل رأس مال الشركة (${star(formatEGP(company.capital))} ج.م).`),
+          p(`بتاريخ ${star(formattedDate)}، تنازل ${formatPartnerReference(old_partners[0], blank)} إلى ${formatPartnerReference(new_partners[0], blank)} عن كامل رأس مال الشركة (${legalMoney(company.capital, blank)}).`),
         ]),
       });
     }
@@ -371,19 +397,24 @@ export async function generateAssemblyDocumentsBundle(
     const boardMembers = activePartners.filter((pt) => pt.is_manager || pt.partner_role_type === "board_member" || pt.partner_role_type === "board_chairman");
     const chairman = boardMembers.find((m) => m.partner_role_type === "board_chairman") || boardMembers[0];
 
-    files.push({
-      docType: "jsc_board_call",
-      fileName: `01_قرار_مجلس_الإدارة_بدعوة_الجمعية_${suffix}.docx`,
-      buffer: await packDoc("محضر اجتماع مجلس إدارة شركة مساهمة مصرية (دعوة للجمعية غير العادية)", headerLine, footerLine, [
-        p(`بتاريخ ${star(formattedInviteDate)}، اجتمع مجلس إدارة شركة ${star(baseName)} برئاسة ${chairman ? formatPartnerShortName(chairman, blank) : "***"} وقرر توجيه الدعوة لانعقاد الجمعية العامة غير العادية يوم ${star(dayName)} الموافق ${star(formattedDate)} الساعة ${star(input.assembly_time)} بمقر ${star(input.assembly_location ?? company.address)} للنظر في جدول الأعمال المرفق.`),
-      ]),
-    });
+    if (!waiverApplies) {
+      files.push({
+        docType: "jsc_board_call",
+        fileName: `01_قرار_مجلس_الإدارة_بدعوة_الجمعية_${suffix}.docx`,
+        buffer: await packDoc("محضر اجتماع مجلس إدارة شركة مساهمة مصرية (دعوة للجمعية غير العادية)", headerLine, footerLine, [
+          p(`بتاريخ ${star(formattedInviteDate)}، اجتمع مجلس إدارة شركة ${star(baseName)} برئاسة ${chairman ? formatPartnerShortName(chairman, blank) : "***"} وقرر توجيه الدعوة لانعقاد الجمعية العامة غير العادية يوم ${star(dayName)} الموافق ${star(formattedDate)} الساعة ${star(input.assembly_time)} بمقر ${star(input.assembly_location ?? company.address)} للنظر في جدول الأعمال المرفق.`),
+        ]),
+      });
+    }
 
     files.push({
       docType: "jsc_egm_minutes",
       fileName: `02_محضر_الجمعية_غير_العادية_شركة_مساهمة_${suffix}.docx`,
       buffer: await packDoc("محضر اجتماع الجمعية العامة غير العادية لشركة مساهمة مصرية", headerLine, footerLine, [
-        p(`إنه في يوم ${star(dayName)} الموافق ${star(formattedDate)}، انعقدت الجمعية العامة غير العادية لشركة ${star(baseName)} (ش.م.م خاضعة لأحكام ${lawText}) برأس مال مصدر ${amendments.capital_increase ? `قبل الزيادة ${star(formatEGP(company.capital))} ج.م، ويصبح ${star(formatEGP(capitalAfter))} ج.م` : `${star(formatEGP(company.capital))} ج.م`}${company.authorized_capital ? ` ومرخص به ${star(formatEGP(company.authorized_capital))} ج.م` : ""}، في ${star(input.assembly_location ?? company.address)}، وبحضور مساهمين يمثلون ${star(input.voting_summary.attending_shares_percentage)}% من الأسهم.`),
+        p(`إنه في يوم ${star(dayName)} الموافق ${star(formattedDate)}، انعقدت الجمعية العامة غير العادية لشركة ${star(baseName)} (ش.م.م خاضعة لأحكام ${lawText}) برأس مال مصدر ${amendments.capital_increase ? `قبل الزيادة ${legalMoney(company.capital, blank)}، ويصبح ${legalMoney(capitalAfter, blank)}` : legalMoney(company.capital, blank)}${company.authorized_capital ? ` ومرخص به ${legalMoney(company.authorized_capital, blank)}` : ""}، في ${star(input.assembly_location ?? company.address)}، وبحضور مساهمين يمثلون ${star(input.voting_summary.attending_shares_percentage)}% من الأسهم.`),
+        p(waiverApplies
+          ? "انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة."
+          : `تم توجيه الدعوة بتاريخ ${star(formattedInviteDate)}، وتحقق حضور مساهمين يمثلون ${star(input.voting_summary.attending_shares_percentage)}% من رأس المال.`),
         p(`ترأس الاجتماع ${chairman ? formatPartnerShortName(chairman, blank) : "***"}، وأمين السر ${star(firmFixedData.secretary)}، وفارزو الأصوات ${star(firmFixedData.teller1)} و${star(firmFixedData.teller2)}.`),
         ...(amendments.modify_name ? [p(`• تعديل المادة (${art.name}): تعديل الاسم إلى «${star(amendments.new_name_ar)}» (ش.م.م).`)] : []),
         ...(amendments.modify_purpose ? [p(`• تعديل المادة (${art.purpose}): تعديل الغرض إلى: ${star(amendments.new_purpose_text)}.`)] : []),
@@ -402,8 +433,8 @@ export async function generateAssemblyDocumentsBundle(
       buffer: await packDoc("مشروع تعديل النظام الأساسي لشركة مساهمة مصرية", headerLine, footerLine, [
         p(`تعديل النظام الأساسي لشركة ${star(activeCompanyName)} (ش.م.م) بتاريخ ${star(formattedDate)}:`),
         ...(amendments.capital_increase ? [
-          p(`المادة (${art.capital}) قبل التعديل: رأس المال ${star(formatEGP(company.capital))} ج.م على ${star(company.total_shares)} سهم بقيمة اسمية ${star(formatEGP(company.share_value))} ج.م للسهم.`),
-          p(`المادة (${art.capital}) بعد التعديل: رأس المال ${star(formatEGP(capitalAfter))} ج.م على ${star(sharesAfter)} سهم بقيمة اسمية ${star(formatEGP(shareValueAfter))} ج.م للسهم.`),
+          p(`المادة (${art.capital}) قبل التعديل: رأس المال ${legalMoney(company.capital, blank)} على ${legalShareCount(company.total_shares, "سهم", blank)} بقيمة اسمية ${legalMoney(company.share_value, blank)} للسهم.`),
+          p(`المادة (${art.capital}) بعد التعديل: رأس المال ${legalMoney(capitalAfter, blank)} على ${legalShareCount(sharesAfter, "سهم", blank)} بقيمة اسمية ${legalMoney(shareValueAfter, blank)} للسهم.`),
         ] : []),
         p(`الغرض: ${star(activePurpose)} | المقر: ${star(activeAddress)}`),
         buildSharesTable(activePartners, company.total_shares, company.share_value, blank, "عدد الأسهم"),
@@ -414,7 +445,7 @@ export async function generateAssemblyDocumentsBundle(
       docType: "jsc_attendance",
       fileName: `04_كشف_حضور_المساهمين_ومجلس_الإدارة_${suffix}.docx`,
       buffer: await packDoc("كشف حضور المساهمين وأعضاء مجلس الإدارة", headerLine, footerLine, [
-        buildRtlTable(["م", "اسم المساهم / العضو", "الصفة", "عدد الأسهم", "التوقيع"], attendingPartners.map((pt, i) => [String(i + 1), star(pt.full_name), pt.is_manager ? "عضو مجلس إدارة" : "مساهم", star(pt.shares), ""])),
+        buildRtlTable(["م", "اسم المساهم / العضو", "الصفة", "عدد الأسهم", "التوقيع"], attendingPartners.map((pt, i) => [String(i + 1), star(pt.full_name), pt.is_manager ? "عضو مجلس إدارة" : "مساهم", legalShareCount(pt.shares, "سهم", blank), ""])),
       ]),
     });
 
@@ -449,7 +480,7 @@ export async function generateAssemblyDocumentsBundle(
             String(i + 1),
             star(pt.full_name),
             pt.partner_role_type === "limited_partner" ? "شريك موصي" : "شريك متضامن",
-            star(pt.shares),
+            legalShareCount(pt.shares, "حصة", blank),
             pt.partner_role_type === "limited_partner" ? "محدودة بمقدار حصته (م 35)" : "شخصية وتضامنية مطلقة (م 19)",
           ])
         ),
@@ -463,7 +494,7 @@ export async function generateAssemblyDocumentsBundle(
       fileName: `02_ملخص_عقد_التعديل_للنشر_والسجل_${suffix}.docx`,
       buffer: await packDoc("ملخص عقد التعديل للقيد بالسجل التجاري والنشر", headerLine, footerLine, [
         p(`اسم الشركة: ${star(activeCompanyName)} (${entityLabel}) | س.ت: ${star(company.register_number)} ${star(company.register_office)}`),
-        p(`رأس المال: ${star(formatEGP(company.capital))} ج.م | المقر: ${star(activeAddress)} | الغرض: ${star(activePurpose)}`),
+        p(`رأس المال: ${legalMoney(company.capital, blank)} | المقر: ${star(activeAddress)} | الغرض: ${star(activePurpose)}`),
         p(`الإدارة والتوقيع للشركاء المتضامنين: ${newManagers.map((m) => formatPartnerShortName(m, blank)).join(" و ")}.`),
       ]),
     });
@@ -474,7 +505,7 @@ export async function generateAssemblyDocumentsBundle(
         fileName: `03_عقد_تخارج_وتنازل_بالإجماع_${suffix}.docx`,
         buffer: await packDoc("عقد تخارج وتنازل عن حصة بموافقة جميع الشركاء (المادة 23)", headerLine, footerLine, [
           p(`بتاريخ ${star(formattedDate)}، وبموافقة كافة الشركاء بالإجماع إعمالاً للمادة (23) من قانون التجارة رقم 17 لسنة 1999، أُثبتت عمليات التخارج والتنازل التالية:`),
-          ...transfers.map((t, i) => p(`${i + 1}. تنازل ${star(t.seller_name)} إلى ${star(t.buyer_name)} عن عدد (${star(t.shares)}) حصة بمبلغ ${star(formatEGP(t.actual_price))} ج.م.`)),
+          ...transfers.map((t, i) => p(`${i + 1}. تنازل ${star(t.seller_name)} إلى ${star(t.buyer_name)} عن عدد ${legalShareCount(t.shares, "حصة", blank)} بمبلغ ${legalMoney(t.actual_price, blank)}.`)),
         ]),
       });
     }
@@ -492,7 +523,7 @@ export async function generateAssemblyDocumentsBundle(
       buffer: await packDoc(`قرار تحويل منشأة فردية إلى ${targetLabel} (تعديلات نوفمبر 2026)`, headerLine, footerLine, [
         p(`إنه في يوم ${star(dayName)} الموافق ${star(formattedDate)}، وبمقتضى التعديلات التنظيمية للائحة التنفيذية لقانون الشركات رقم 159 لسنة 1981 المعلنة في 25 نوفمبر 2026، قرر مالك المنشأة الفردية «${star(baseName)}» المقيدة بالسجل التجاري رقم ${star(company.register_number)} ${star(company.register_office)} التحول المباشر إلى ${targetLabel} باسم «${star(activeCompanyName)}» دون تصفية.`),
         p(`• الاحتفاظ برقم السجل التجاري: تحتفظ الشركة الناتجة عن التحول برقم السجل التجاري ذاته (${star(company.register_number)}) وبكافة عقودها وتراخيصها وسجلها الضريبي والتاريخي.`),
-        p(`• صافي الأصول ورأس المال: حُدد رأس مال الشركة الناتجة عن التحول بمبلغ ${star(formatEGP(company.capital))} ج.م بناءً على تقرير تقييم صافي أصول المنشأة المعد من خبير تقييم معتمد (الرقابة المالية / البنك المركزي).`),
+        p(`• صافي الأصول ورأس المال: حُدد رأس مال الشركة الناتجة عن التحول بمبلغ ${legalMoney(company.capital, blank)} بناءً على تقرير تقييم صافي أصول المنشأة المعد من خبير تقييم معتمد (الرقابة المالية / البنك المركزي).`),
         buildSharesTable(activePartners, company.total_shares, company.share_value, blank),
       ]),
     });
@@ -520,7 +551,7 @@ export async function generateAssemblyDocumentsBundle(
         p(`بتاريخ ${star(formattedDate)}، قرر مجلس إدارة الشركة الأم «${star(baseName)}» طبقاً للمواد (${isRep ? "174 إلى 177" : "165 إلى 173"}) من القانون رقم 159 لسنة 1981:`),
         p(`1. تعيين ${mgr ? formatPartnerReference(mgr, blank) : "***"} مديراً لـ${isRep ? "مكتب التمثيل" : "الفرع"} في جمهورية مصر العربية بكافة الصلاحيات الإدارية والمصرفية.`),
         p(`2. تحديد مقر ${isRep ? "مكتب التمثيل" : "الفرع"} في: ${star(activeAddress)}.`),
-        ...(!isRep ? [p(`3. تخصيص رأس مال للفرع بقيمة ${star(formatEGP(company.capital))} جنيه مصري (لا يقل عن 5,000 ج.م أو ما يعادلها بالعملة الأجنبية) لتنفيذ عقود المشروعات المبرمة في مصر.`)] : []),
+        ...(!isRep ? [p(`3. تخصيص رأس مال للفرع بقيمة ${legalMoney(company.capital, blank)} (لا يقل عن ${legalMoney(5000, blank)} أو ما يعادلها بالعملة الأجنبية) لتنفيذ عقود المشروعات المبرمة في مصر.`)] : []),
       ]),
     });
 
@@ -583,7 +614,7 @@ export async function generateAssemblyDocumentsBundle(
             ["الصفة", star(target.role)],
             ["الجنسية", star(target.nationality)],
             ["رقم جواز السفر", star(target.passport_number)],
-            ["النسبة والحصص", `${star(target.shares_percentage)}% (${star(target.shares_count)})`],
+            ["النسبة والحصص", `${star(target.shares_percentage)}% (${legalShareCount(target.shares_count, ctype === "jsc" ? "سهم" : "حصة", blank)})`],
             ["العنوان (الدولة فقط)", star(target.nationality)],
             ["الوكيل المعتمد", star(firmFixedData.security_agent)],
           ]
@@ -611,6 +642,19 @@ export async function generateAssemblyDocumentsBundle(
     });
   }
 
+  const gafiChecklistItems = getGafiChecklistItems(amendments);
+  files.push({
+    docType: "gafi_checklist",
+    fileName: `13_قائمة_مستندات_الشباك_GAFI_${suffix}.docx`,
+    buffer: await packDoc("قائمة مستندات الشباك المطلوبة - GAFI", headerLine, footerLine, [
+      p("تُحدد المستندات التالية وفق التعديلات المختارة، ويجب مراجعة المتطلبات الإجرائية الحالية لدى الهيئة قبل التقديم."),
+      buildRtlTable(
+        ["م", "المستند / الإجراء المطلوب", "تم التجهيز"],
+        gafiChecklistItems.map((item, index) => [String(index + 1), item.label, "☐"])
+      ),
+    ]),
+  });
+
   // ===========================================================================
   // حزمة التأسيس والمراجعة الإجرائية (اختيارية — الباب السادس من الدليل القانوني)
   // ===========================================================================
@@ -626,14 +670,7 @@ export async function generateAssemblyDocumentsBundle(
         p("ثالثاً: قائمة مراجعة مستندات التقديم لهيئة الاستثمار (GAFI):", { bold: true }),
         buildRtlTable(
           ["المستند المطلوب", "الحالة / الملاحظة القانونية"],
-          [
-            ["شهادة عدم الالتباس (عند التأسيس أو تعديل الاسم)", "صالحة لمدة أسبوع واحد من الاستخراج"],
-            ["التوكيلات الرسمية الموثقة", "متضمنة التعاقد مع النفس والغير إذا كان الوكيل شريكاً"],
-            ["صور الهويات / الجوازات السارية", "مراجعة تواريخ الانتهاء + استعلام أمني للأجانب"],
-            ["الشهادة البنكية بالإيداع", ctype === "llc" || ctype.startsWith("partnership") ? "معفاة قانوناً من الشهادة البنكية" : "إلزامية (100% لشخص واحد / 10% للمساهمة)"],
-            ["كارنيه نقابة المحامين (ابتدائي على الأقل)", "ومستشار قانوني استئناف على الأقل لشركات المساهمة"],
-            ["تحديث سجل المستفيدين الحقيقيين (قرار 41/2020)", "مرفق تلقائياً داخل هذه الحزمة"],
-          ]
+          gafiChecklistItems.map((item) => [item.label, "مطلوب لهذا الملف"])
         ),
       ]),
     });

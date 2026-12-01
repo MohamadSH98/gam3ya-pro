@@ -26,7 +26,11 @@ describe("Gemini OCR model selection and fallback", () => {
   beforeEach(() => {
     vi.stubEnv("AI_PROVIDER", "ollama");
     vi.stubEnv("GEMINI_API_KEY", "test-api-key");
+    vi.stubEnv("GEMINI_API_KEYS", "");
+    vi.stubEnv("GEMINI_API_KEY_BACKUP", "");
     vi.stubEnv("GEMINI_MODEL", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+    vi.stubEnv("OPENROUTER_MODEL", "");
     vi.stubGlobal("fetch", vi.fn());
   });
 
@@ -61,10 +65,10 @@ describe("Gemini OCR model selection and fallback", () => {
 
     const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" });
 
-    expect(result.modelUsed).toBe("gemini-3-pro-preview");
+    expect(result.modelUsed).toBe("gemini-2.5-flash-preview");
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
       "https://generativelanguage.googleapis.com/v1beta/models?key=test-api-key",
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview:generateContent",
     ]);
   });
 
@@ -77,8 +81,8 @@ describe("Gemini OCR model selection and fallback", () => {
 
     const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" });
 
-    expect(result).toMatchObject({ modeUsed: "gemini-cloud", modelUsed: "gemini-3-pro" });
-    expect(String(vi.mocked(fetch).mock.calls[1][0])).toContain("/gemini-3-pro:generateContent");
+    expect(result).toMatchObject({ modeUsed: "gemini-cloud", modelUsed: "gemini-2.5-flash" });
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toContain("/gemini-2.5-flash:generateContent");
   });
 
   it("requests JSON, ignores thinking parts, and sends original PDF bytes unchanged", async () => {
@@ -129,7 +133,7 @@ describe("Gemini OCR model selection and fallback", () => {
     expect(result.modelUsed).toBe("gemini-2.5-pro");
   });
 
-  it("retries every busy strong model once after 1500ms, then returns the Arabic retry message", async () => {
+  it("retries each 503 model once after 800ms, then returns the Arabic busy message", async () => {
     vi.useFakeTimers();
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     vi.mocked(fetch).mockImplementation(async (input) => {
@@ -155,12 +159,20 @@ describe("Gemini OCR model selection and fallback", () => {
     const modelUrls = vi.mocked(fetch).mock.calls
       .map(([url]) => String(url))
       .filter((url) => url.endsWith(":generateContent"));
-    expect(modelUrls).toHaveLength(8);
-    expect(modelUrls[0]).toBe(modelUrls[1]);
-    expect(modelUrls[2]).toBe(modelUrls[3]);
-    expect(modelUrls[4]).toBe(modelUrls[5]);
-    expect(modelUrls[6]).toBe(modelUrls[7]);
-    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 1500);
+    expect(modelUrls).toHaveLength(10);
+    for (let index = 0; index < modelUrls.length; index += 2) {
+      expect(modelUrls[index]).toBe(modelUrls[index + 1]);
+    }
+    expect(modelUrls.filter((_, index) => index % 2 === 0).map((url) =>
+      url.match(/models\/([^:]+):generateContent/)?.[1]
+    )).toEqual([
+      "gemini-2.5-flash",
+      "hydrogen-3-live",
+      "argon-2-live",
+      "gemini-3-pro",
+      "carbon-2-live",
+    ]);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 800);
     expect(await extraction.catch((error: Error) => error.message)).not.toContain("RAW GEMINI ERROR DETAILS");
   });
 
@@ -174,7 +186,7 @@ describe("Gemini OCR model selection and fallback", () => {
     expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
   });
 
-  it("tries no more than four strong models", async () => {
+  it("tries every eligible strong model", async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       if (String(input).includes("/models?")) {
         return modelsResponse([
@@ -193,6 +205,93 @@ describe("Gemini OCR model selection and fallback", () => {
       extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" })
     ).rejects.toThrow("HTTP 404");
 
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(":generateContent"))).toHaveLength(4);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(":generateContent"))).toHaveLength(6);
+  });
+
+  it("does not retry 429 models and returns the free-tier quota message", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) {
+        return modelsResponse(["gemini-3-pro", "gemini-2.5-flash"]);
+      }
+      return geminiResponse(429);
+    });
+
+    await expect(
+      extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" })
+    ).rejects.toThrow(
+      "تم استهلاك حد القراءة المجاني مؤقتاً، انتظر دقيقة واحدة واضغط إعادة المحاولة (أو أضف مفتاح Gemini احتياطي)."
+    );
+
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(":generateContent"))).toHaveLength(2);
+  });
+
+  it("moves through configured Gemini backup keys after each key's models are rate-limited", async () => {
+    vi.stubEnv("GEMINI_API_KEYS", "backup-key");
+    vi.stubEnv("GEMINI_API_KEY_BACKUP", "second-backup");
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/models?")) return modelsResponse(["gemini-2.5-flash"]);
+      const key = new Headers(init?.headers).get("x-goog-api-key");
+      return key === "second-backup" ? geminiResponse() : geminiResponse(429);
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" });
+
+    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/models?")).map(([url]) => String(url))).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/models?key=test-api-key",
+      "https://generativelanguage.googleapis.com/v1beta/models?key=backup-key",
+      "https://generativelanguage.googleapis.com/v1beta/models?key=second-backup",
+    ]);
+  });
+
+  it("uses OpenRouter vision only after all Gemini keys fail", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/models?")) return modelsResponse(["gemini-2.5-flash"]);
+      if (url.includes("generativelanguage.googleapis.com")) return geminiResponse(429);
+
+      const request = JSON.parse(String(init?.body));
+      expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer openrouter-test-key");
+      expect(request.model).toBe("google/gemini-2.5-flash");
+      expect(request.messages[1].content[1].image_url.url).toBe(
+        `data:image/png;base64,${Buffer.from("document").toString("base64")}`
+      );
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"name_ar":"شركة"}' } }] }),
+        { status: 200 }
+      );
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" });
+
+    expect(result).toMatchObject({
+      modeUsed: "gemini-cloud",
+      modelUsed: "google/gemini-2.5-flash",
+      data: { name_ar: "شركة" },
+    });
+  });
+
+  it("logs model name, status, and invalid JSON reason", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-2.5-flash"]);
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: "not JSON" }] } }],
+      });
+    });
+
+    await expect(
+      extractCompanyWithLocalAI({ buffer: Buffer.from("document"), mimeType: "image/png" })
+    ).rejects.toThrow("بيانات JSON صالحة");
+
+    expect(errorSpy).toHaveBeenCalledWith("[ocr] Model attempt failed", {
+      provider: "gemini",
+      model: "gemini-2.5-flash",
+      status: 200,
+      reason: "invalid JSON output or schema",
+    });
   });
 });

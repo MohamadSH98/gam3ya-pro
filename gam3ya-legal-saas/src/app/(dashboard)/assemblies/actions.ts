@@ -49,10 +49,13 @@ const GenerateAssemblySchema = z.object({
     }).optional(),
     change_nationality: z.boolean().optional(),
     increase_obligations: z.boolean().optional(),
+    dissolution_or_merger: z.boolean().optional(),
+    legal_form_transformation: z.boolean().optional(),
     has_in_kind_shares: z.boolean().optional(),
   }),
   new_partners: z.array(z.any()).optional(),
   attending_partner_ids: z.array(z.string().uuid()).optional(),
+  approving_partner_ids: z.array(z.string()).optional(),
   attending_shares_percentage: z.number().min(0).max(100).default(100),
   approval_shares_percentage: z.number().min(0).max(100).default(100),
 });
@@ -113,6 +116,31 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
         ? Math.round((attendingPartners.length / oldPartners.length) * 10000) / 100
         : 0
     : d.attending_shares_percentage;
+  const fullCapitalAttendance = totalShares > 0 && attendingShares >= totalShares;
+  const meetingCompany = company.company_type === "llc" || company.company_type === "jsc";
+  if (d.is_100_percent_waiver && !fullCapitalAttendance) {
+    return { error: "لا يمكن التنازل عن مواعيد الدعوة دون حضور كامل رأس المال." };
+  }
+  const waiverApplied = meetingCompany && fullCapitalAttendance;
+  const approvingIds = new Set(d.approving_partner_ids ?? (
+    d.approval_shares_percentage >= 100 ? attendingPartners.map((partner) => partner.id) : []
+  ));
+  if (d.approving_partner_ids?.some((id) => !oldPartners.some((partner) => partner.id === id))) {
+    return { error: "أحد الشركاء الموافقين غير تابع للشركة المختارة." };
+  }
+  if ([...approvingIds].some((id) => !attendingIds.has(id))) {
+    return { error: "لا يمكن احتساب موافقة شريك غير حاضر في الجمعية." };
+  }
+  const approvingPartners = oldPartners.filter((partner) => approvingIds.has(partner.id));
+  const approvingShares = approvingPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const approvalShareDenominator = company.company_type === "jsc" ? attendingShares : totalShares;
+  const approvalSharesPercentage = d.approving_partner_ids
+    ? approvalShareDenominator > 0
+      ? Math.round((approvingShares / approvalShareDenominator) * 10000) / 100
+      : (company.company_type === "jsc" ? attendingPartners.length : oldPartners.length) > 0
+        ? Math.round((approvingPartners.length / (company.company_type === "jsc" ? attendingPartners.length : oldPartners.length)) * 10000) / 100
+        : 0
+    : d.approval_shares_percentage;
 
   const assemblyInput: AssemblyInput = {
     company,
@@ -122,7 +150,7 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
     assembly_location: d.assembly_location,
     meeting_number: d.meeting_number,
     invitation_date: d.invitation_date || undefined,
-    is_100_percent_waiver: d.is_100_percent_waiver,
+    is_100_percent_waiver: waiverApplied,
     is_blank_template: d.is_blank_template,
     include_incorporation_pack: d.include_incorporation_pack,
     amendments: d.amendments,
@@ -134,14 +162,17 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
       attending_partners_count: attendingPartners.length,
       total_partners_count: oldPartners.length,
       attending_shares_percentage: attendingSharesPercentage,
-      approval_shares_percentage: d.approval_shares_percentage,
-      quorum_met: attendingSharesPercentage >= (d.meeting_number === 1 ? 50 : 25),
+      approval_shares_percentage: approvalSharesPercentage,
+      quorum_met: company.company_type === "opc" || (company.company_type === "llc"
+        ? attendingPartners.length > oldPartners.length / 2 && attendingSharesPercentage >= 75
+        : attendingSharesPercentage >= (d.meeting_number === 1 ? 50 : 25)),
     },
   };
 
   const report = validateAssemblyCompliance(assemblyInput, {
     holidays: (holidaysRes.data || []).map((h) => ({ date: h.holiday_date, name_ar: h.name_ar })),
     chambers: (chambersRes.data || []).map((c) => ({ chamber_name_ar: c.chamber_name_ar, keywords: c.keywords as string[] })),
+    approvingPartners,
   });
 
   if (!report.isValid) {
@@ -160,7 +191,7 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
       calling_manager_id: d.calling_manager_id || null,
       meeting_number: d.meeting_number,
       invitation_date: d.invitation_date || null,
-      is_100_percent_waiver: d.is_100_percent_waiver,
+      is_100_percent_waiver: waiverApplied,
       is_blank_template: d.is_blank_template,
       include_incorporation_pack: d.include_incorporation_pack,
       amendments: d.amendments,

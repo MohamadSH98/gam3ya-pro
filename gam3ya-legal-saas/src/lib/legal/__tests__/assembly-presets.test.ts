@@ -92,4 +92,17 @@ describe("buildAssemblyResolutionText", () => {
     expect(text).toContain("عزل السيدة/ مدير جديد");
     expect(text).toContain("إنهاء صفتها وصلاحياتها الإدارية");
   });
+
+  it("adapts the preview heading and automatic waiver wording to the legal form", () => {
+    const meetingText = buildAssemblyResolutionText(company, [], values, "مكتب المحاماة", true);
+    const ownerText = buildAssemblyResolutionText(
+      { ...company, company_type: "opc" },
+      [],
+      values,
+      "مكتب المحاماة"
+    );
+
+    expect(meetingText).toContain("انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة");
+    expect(ownerText).toBe("محضر قرارات مالك الشركة (شركة شخص واحد):");
+  });
 });

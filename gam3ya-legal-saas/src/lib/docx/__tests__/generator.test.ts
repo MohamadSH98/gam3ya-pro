@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import JSZip from "jszip";
 import { DEFAULT_ARTICLE_MAPPING, type AssemblyInput, type ValidationReport } from "@/types/legal";
 import { generateAssemblyDocumentsBundle } from "../generator";
 
@@ -90,5 +91,59 @@ describe("generateAssemblyDocumentsBundle", () => {
     expect(resolutionFile?.fileName).toContain(".docx");
     expect(resolutionFile?.buffer.length).toBeGreaterThan(0);
     expect(result.zipBuffer.length).toBeGreaterThan(0);
+  });
+
+  it("includes amount tafqeet and a dynamic GAFI checklist in generated Word documents", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      amendments: {
+        ...assembly.amendments,
+        capital_modification: true,
+        capital_increase: {
+          new_capital: 150_000,
+          new_share_count: 150,
+          new_share_value: 1000,
+        },
+      },
+    }, report);
+    const minutes = result.files.find((file) => file.docType === "minutes");
+    const checklist = result.files.find((file) => file.docType === "gafi_checklist");
+    const minutesZip = await JSZip.loadAsync(minutes!.buffer);
+    const checklistZip = await JSZip.loadAsync(checklist!.buffer);
+    const minutesXml = await minutesZip.file("word/document.xml")!.async("string");
+    const checklistXml = await checklistZip.file("word/document.xml")!.async("string");
+
+    expect(minutesXml).toContain("فقط وقدره مائة ألف جنيه مصري لا غير");
+    expect(minutesXml).toContain("فقط وقدره مائة حصة لا غير");
+    expect(checklistXml).toContain("أصل السجل التجاري الحديث");
+    expect(checklistXml).toContain("شهادة بنكية بقيمة الزيادة");
+  });
+
+  it("uses the owner-decision heading and omits meeting attendance formalities for OPC", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      company: { ...assembly.company, company_type: "opc" },
+      amendments: { ...assembly.amendments, modify_management: false },
+    }, report);
+    const ownerDecision = result.files.find((file) => file.docType === "owner_decision");
+    const ownerZip = await JSZip.loadAsync(ownerDecision!.buffer);
+    const ownerXml = await ownerZip.file("word/document.xml")!.async("string");
+
+    expect(ownerXml).toContain("محضر قرارات مالك الشركة (شركة شخص واحد)");
+    expect(result.files.some((file) => file.docType === "attendance_sheet")).toBe(false);
+  });
+
+  it("automatically adds the full-capital invitation waiver clause", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      invitation_date: undefined,
+      is_100_percent_waiver: false,
+    }, report);
+    const minutes = result.files.find((file) => file.docType === "minutes");
+    const minutesZip = await JSZip.loadAsync(minutes!.buffer);
+    const minutesXml = await minutesZip.file("word/document.xml")!.async("string");
+
+    expect(minutesXml).toContain("انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة");
+    expect(result.files.some((file) => file.docType === "invitation_receipt")).toBe(false);
   });
 });
