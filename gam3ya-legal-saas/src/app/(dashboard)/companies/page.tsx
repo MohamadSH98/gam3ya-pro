@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { formatEGP } from "@/lib/utils";
+import { DeleteCompanyButton } from "@/components/DeleteCompanyButton";
 
 export default async function CompaniesPage() {
   const auth = await getAuthenticatedContext();
@@ -44,10 +45,13 @@ export default async function CompaniesPage() {
                   <td className="p-3 text-xs whitespace-nowrap">{c.company_type === "llc" ? "ش.ذ.م.م" : "شخص واحد"}</td>
                   <td className="p-3 text-xs whitespace-nowrap">{c.register_number} ({c.register_office})</td>
                   <td className="p-3 text-xs font-bold whitespace-nowrap">{formatEGP(Number(c.capital))} ج.م</td>
-                  <td className="p-3 whitespace-nowrap">
-                    <Link href={`/assemblies/new?companyId=${c.id}`} className="text-xs font-bold text-amber-600 hover:underline">
-                      إنشاء جمعية غير عادية
-                    </Link>
+                  <td className="p-3">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <Link href={`/assemblies/new?companyId=${c.id}`} className="text-xs font-bold text-amber-600 hover:underline">
+                        إنشاء جمعية غير عادية
+                      </Link>
+                      <DeleteCompanyButton companyId={c.id} companyName={c.name_ar} />
+                    </div>
                   </td>
                 </tr>
               ))}

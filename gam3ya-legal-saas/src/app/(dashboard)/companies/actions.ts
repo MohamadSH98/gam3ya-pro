@@ -172,3 +172,29 @@ export async function createCompanyAction(payload: z.infer<typeof CreateCompanyS
   revalidatePath("/companies");
   return { success: true, companyId: company.id };
 }
+
+export async function deleteCompanyAction(companyId: string) {
+  const auth = await getAuthenticatedContext();
+  if (!auth) return { error: "غير مصرح. يرجى تسجيل الدخول." };
+
+  const { data: deletedCompanies, error } = await auth.supabase
+    .from("companies")
+    .delete()
+    .eq("id", companyId)
+    .eq("firm_id", auth.profile.firm_id)
+    .select("id");
+
+  if (error) {
+    return {
+      error: "تعذر حذف الشركة لوجود سجلات مرتبطة بها أو بسبب مشكلة في قاعدة البيانات. يرجى مراجعة السجلات المرتبطة والمحاولة مرة أخرى.",
+    };
+  }
+
+  if (!deletedCompanies?.length) {
+    return { error: "الشركة غير موجودة أو غير تابعة لمكتبك." };
+  }
+
+  revalidatePath("/companies");
+  revalidatePath("/");
+  return { success: true };
+}
