@@ -32,7 +32,13 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/ocr/extract", { method: "POST", body: fd });
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 65_000);
+      const res = await fetch("/api/ocr/extract", {
+        method: "POST",
+        body: fd,
+        signal: controller.signal,
+      }).finally(() => window.clearTimeout(timeout));
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || "فشل استخراج البيانات من المستند.");
@@ -42,8 +48,13 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         setNotes(json.data.confidence_notes || []);
         onExtracted(json.data);
       }
-    } catch {
-      setError("تعذر الاتصال بمحرك الذكاء الاصطناعي. يرجى التأكد من تفعيل الإعدادات على الخادم.");
+    } catch (requestError) {
+      if (requestError instanceof DOMException && requestError.name === "AbortError") {
+        setError("انتهت مهلة انتظار القراءة (Timeout) بعد 65 ثانية. يرجى إعادة المحاولة.");
+      } else {
+        const reason = requestError instanceof Error ? requestError.message : "سبب غير معروف";
+        setError(`تعذر الاتصال بخادم القراءة: ${reason}`);
+      }
     } finally {
       setLoading(false);
     }

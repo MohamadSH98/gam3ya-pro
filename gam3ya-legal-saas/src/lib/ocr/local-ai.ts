@@ -91,20 +91,23 @@ type GeminiModel = {
   supportedGenerationMethods?: string[];
 };
 
-const EXCLUDED_GEMINI_MODEL_TYPES = /(lite|nano|8b|1\.5|2\.0|embedding|tts|image|audio|aqa|robotics)/i;
-const GEMINI_QUOTA_MESSAGE =
-  "تم استهلاك حد القراءة المجاني مؤقتاً، انتظر دقيقة واحدة واضغط إعادة المحاولة (أو أضف مفتاح Gemini احتياطي).";
-const GEMINI_BUSY_MESSAGE =
-  "سيرفر القراءة الذكية مزدحم مؤقتاً، اضغط إعادة المحاولة بعد ثوانٍ قليلة أو أدخل البيانات يدوياً.";
-const GEMINI_ATTEMPT_WINDOW_MS = 38_000;
+const GEMINI_FALLBACK_MODEL_IDS = ["gemini-2.5-flash", "gemini-2.5-pro"] as const;
+const EXCLUDED_GEMINI_MODEL_TYPES =
+  /(lite|nano|8b|embedding|tts|image|audio|aqa|robotics|veo|imagen|live|learnlm|gemma|1\.0|1\.5|2\.0)/i;
+const GEMINI_LIST_TIMEOUT_MS = 10_000;
+const GEMINI_MODEL_TIMEOUT_MS = 40_000;
+const GEMINI_TOTAL_TIMEOUT_MS = 50_000;
+const MAX_DISTINCT_GEMINI_MODELS = 3;
 const OPENROUTER_TIMEOUT_MS = 12_000;
-const OPENROUTER_DEFAULT_MODEL = "google/gemini-2.5-flash";
 
 function modelTier(name: string): number | undefined {
-  if (/flash/i.test(name)) return 0;
-  if (/hydrogen|argon/i.test(name)) return 1;
-  if (/pro|carbon/i.test(name)) return 2;
+  if (/(?:^|-)flash(?:-|$)/i.test(name)) return 0;
+  if (/(?:^|-)pro(?:-|$)/i.test(name)) return 1;
   return undefined;
+}
+
+function isUnstableModel(name: string): boolean {
+  return /(?:^|[-_])(?:exp|preview)(?:$|[-_])/i.test(name);
 }
 
 function compareModelVersions(a: string, b: string): number {
@@ -115,39 +118,42 @@ function compareModelVersions(a: string, b: string): number {
     const difference = (bVersions[index] || 0) - (aVersions[index] || 0);
     if (difference) return difference;
   }
-  return b.localeCompare(a);
+  return a.localeCompare(b);
 }
 
-function eligibleGeminiModels(models: GeminiModel[]): Array<{ name: string; tier: number }> {
-  return models.flatMap((model) => {
-    const name = model.name?.replace(/^models\//, "").trim() || "";
-    const tier = modelTier(name);
+function prioritizeStrongModels(models: GeminiModel[]): string[] {
+  const eligible = models.flatMap((model) => {
+    const modelId = model.name?.replace(/^models\//, "").trim() || "";
+    const tier = modelTier(modelId);
     if (
-      !name ||
+      !modelId ||
       tier === undefined ||
-      EXCLUDED_GEMINI_MODEL_TYPES.test(name) ||
+      EXCLUDED_GEMINI_MODEL_TYPES.test(modelId) ||
       !model.supportedGenerationMethods?.includes("generateContent")
     ) {
       return [];
     }
-    return [{ name, tier }];
+    return [{ modelId, tier }];
   });
-}
 
-function prioritizeStrongModels(models: GeminiModel[]): string[] {
-  const eligible = eligibleGeminiModels(models);
   return [...new Map(
     eligible
-      .sort((a, b) => a.tier - b.tier || compareModelVersions(a.name, b.name))
-      .map(({ name }) => [name.toLowerCase(), name])
+      .sort((a, b) =>
+        a.tier - b.tier ||
+        Number(isUnstableModel(a.modelId)) - Number(isUnstableModel(b.modelId)) ||
+        compareModelVersions(a.modelId, b.modelId)
+      )
+      .map(({ modelId }) => [modelId.toLowerCase(), modelId])
   ).values()];
 }
 
 type ModelAttemptFailure = {
   provider: "gemini" | "openrouter";
-  model: string;
+  modelId: string;
   status: number | null;
   reason: string;
+  responseBodySnippet: string;
+  timedOut?: boolean;
 };
 
 function logModelFailure(
@@ -155,31 +161,96 @@ function logModelFailure(
   failure: ModelAttemptFailure,
 ) {
   failures.push(failure);
-  const log = failure.status === 429 || failure.status === 503 ? console.warn : console.error;
-  log("[ocr] Model attempt failed", failure);
+  console.error("[ocr] Model request failed", {
+    provider: failure.provider,
+    modelId: failure.modelId,
+    status: failure.status,
+    responseBodySnippet: failure.responseBodySnippet,
+    reason: failure.reason,
+  });
 }
 
 function statusReason(status: number, detail?: string): string {
   const category =
-    status === 429 ? "quota/rate limit"
-      : status === 503 ? "temporarily overloaded"
+    status === 400 ? "bad request or unsupported document"
+      : status === 401 || status === 403 ? "invalid API key or permission denied"
         : status === 404 ? "model not found"
-          : `HTTP ${status}`;
-  const shortDetail = detail?.replace(/\s+/g, " ").trim().slice(0, 160);
+          : status === 429 ? "quota/rate limit"
+            : status === 500 ? "Gemini server error"
+              : status === 503 ? "temporarily overloaded"
+                : `HTTP ${status}`;
+  const shortDetail = detail?.replace(/\s+/g, " ").trim().slice(0, 220);
   return shortDetail ? `${category}: ${shortDetail}` : category;
 }
 
-async function responseErrorDetail(response: Response): Promise<string | undefined> {
-  const body = await response.text().catch(() => "");
-  if (!body) return undefined;
-
+function responseReason(body: string): string {
+  if (!body) return "empty response body";
   try {
     const payload = JSON.parse(body) as { error?: { message?: string }; message?: string };
-    return payload.error?.message || payload.message || undefined;
+    return payload.error?.message || payload.message || body;
   } catch {
     return body;
   }
 }
+
+function responseBodySnippet(body: string): string {
+  return body.replace(/\s+/g, " ").trim().slice(0, 500) || "(empty response body)";
+}
+
+async function readResponseBody(response: Response): Promise<string> {
+  try {
+    return await response.text();
+  } catch (error) {
+    return error instanceof Error ? `Unable to read response body: ${error.message}` : "Unable to read response body";
+  }
+}
+
+function createTimeoutSignal(parentSignal: AbortSignal, timeoutMs: number) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onParentAbort = () => controller.abort(parentSignal.reason);
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error("Timeout"));
+  }, timeoutMs);
+
+  if (parentSignal.aborted) onParentAbort();
+  else parentSignal.addEventListener("abort", onParentAbort, { once: true });
+
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut || parentSignal.aborted,
+    dispose: () => {
+      clearTimeout(timeout);
+      parentSignal.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
+
+function failureMessage(failure: ModelAttemptFailure): string {
+  const modelText = `النموذج: ${failure.modelId}`;
+  let message: string;
+  if (failure.timedOut) message = "انتهت مهلة قراءة الملف (Timeout)";
+  else if (failure.provider === "openrouter") message = `فشل مزود القراءة الاحتياطي (${failure.status ?? "Timeout"})`;
+  else if (failure.status === 401 || failure.status === 403) message = `مفتاح Gemini غير صالح (${failure.status})`;
+  else if (failure.status === 429) message = "تم استهلاك حد القراءة المجاني (429)";
+  else if (failure.status === 404) message = "النموذج غير متاح (404)";
+  else if (failure.status === 503) message = "السيرفر مزدحم (503)";
+  else if (failure.status === 500) message = "خطأ مؤقت في سيرفر Gemini (500)";
+  else if (failure.status === 400) message = "بيانات الملف أو الطلب غير مقبولة (400)";
+  else if (failure.status !== null) message = `فشل Gemini (${failure.status})`;
+  else message = "تعذر الاتصال بنموذج Gemini";
+
+  return `${message} — ${modelText} — السبب: ${failure.reason}`;
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 404 || status === 429 || status === 500 || status === 503;
+}
+
+type ModelListResult =
+  | { models: GeminiModel[]; failure?: undefined; fatal?: false }
+  | { models?: undefined; failure: ModelAttemptFailure; fatal: boolean };
 
 function configuredGeminiApiKeys(): string[] {
   const configured = [
@@ -197,76 +268,92 @@ function configuredGeminiApiKeys(): string[] {
 
 async function getAvailableGeminiModels(
   apiKey: string,
-  signal: AbortSignal,
+  parentSignal: AbortSignal,
   failures: ModelAttemptFailure[],
-): Promise<GeminiModel[] | undefined> {
+): Promise<ModelListResult> {
+  const request = createTimeoutSignal(parentSignal, GEMINI_LIST_TIMEOUT_MS);
   let response: Response;
+  let body: string;
   try {
     response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { signal }
+      { signal: request.signal }
     );
+    body = await readResponseBody(response);
+    if (request.timedOut()) throw new Error("ListModels response timed out");
   } catch (error) {
-    logModelFailure(failures, {
+    const timedOut = request.timedOut();
+    const failure: ModelAttemptFailure = {
       provider: "gemini",
-      model: "models:list",
+      modelId: "models:list",
       status: null,
-      reason: error instanceof Error ? error.message : "model list request failed",
-    });
-    return undefined;
+      reason: timedOut
+        ? `ListModels timed out after ${GEMINI_LIST_TIMEOUT_MS} ms`
+        : error instanceof Error ? error.message : "ListModels request failed",
+      responseBodySnippet: "(no HTTP response)",
+      timedOut,
+    };
+    logModelFailure(failures, failure);
+    return { failure, fatal: parentSignal.aborted };
+  } finally {
+    request.dispose();
   }
 
+  const snippet = responseBodySnippet(body);
   if (!response.ok) {
-    const detail = await responseErrorDetail(response);
-    logModelFailure(failures, {
+    const failure: ModelAttemptFailure = {
       provider: "gemini",
-      model: "models:list",
+      modelId: "models:list",
       status: response.status,
-      reason: statusReason(response.status, detail),
-    });
-    return undefined;
+      reason: statusReason(response.status, responseReason(body)),
+      responseBodySnippet: snippet,
+    };
+    logModelFailure(failures, failure);
+    return {
+      failure,
+      fatal: response.status === 400 || response.status === 401 || response.status === 403,
+    };
   }
 
   try {
-    const payload = (await response.json()) as { models?: GeminiModel[] };
+    const payload = JSON.parse(body) as { models?: GeminiModel[] };
     if (!Array.isArray(payload.models)) {
-      logModelFailure(failures, {
-        provider: "gemini",
-        model: "models:list",
-        status: response.status,
-        reason: "invalid JSON: models list missing",
-      });
-      return undefined;
+      throw new Error("models list missing");
     }
-    return payload.models;
+    return { models: payload.models };
   } catch {
-    logModelFailure(failures, {
+    const failure: ModelAttemptFailure = {
       provider: "gemini",
-      model: "models:list",
+      modelId: "models:list",
       status: response.status,
-      reason: "invalid JSON response",
-    });
-    return undefined;
+      reason: "ListModels returned invalid JSON or a missing models array",
+      responseBodySnippet: snippet,
+    };
+    logModelFailure(failures, failure);
+    return { failure, fatal: false };
   }
 }
 
 async function parseAndValidateOutput(
   rawText: string,
   provider: ModelAttemptFailure["provider"],
-  model: string,
+  modelId: string,
   status: number,
   failures: ModelAttemptFailure[],
-): Promise<ExtractedCompanyData | undefined> {
+  bodySnippet: string,
+): Promise<ExtractedCompanyData> {
   try {
     return ExtractedCompanySchema.parse(parseStrictJsonFromLlm(rawText));
   } catch {
-    logModelFailure(failures, {
+    const failure: ModelAttemptFailure = {
       provider,
-      model,
+      modelId,
       status,
       reason: "invalid JSON output or schema",
-    });
-    return undefined;
+      responseBodySnippet: bodySnippet,
+    };
+    logModelFailure(failures, failure);
+    throw new Error(failureMessage(failure));
   }
 }
 
@@ -275,13 +362,19 @@ async function extractWithOpenRouter(params: {
   mimeType: string;
   docxText?: string;
   failures: ModelAttemptFailure[];
+  parentSignal: AbortSignal;
+  remainingMs: number;
 }): Promise<{ data: ExtractedCompanyData; modeUsed: "gemini-cloud"; modelUsed: string }> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY is not configured.");
   }
 
-  const model = process.env.OPENROUTER_MODEL?.trim() || OPENROUTER_DEFAULT_MODEL;
+  const model = process.env.OPENROUTER_MODEL?.trim();
+  if (!model) {
+    throw new Error("OPENROUTER_MODEL must be set to enable the OpenRouter fallback.");
+  }
+
   let content: string | Array<Record<string, unknown>>;
   if (params.docxText) {
     content = `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${params.docxText}`;
@@ -305,8 +398,10 @@ async function extractWithOpenRouter(params: {
     throw new Error(`Unsupported OpenRouter OCR input type: ${params.mimeType}`);
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
+  const request = createTimeoutSignal(
+    params.parentSignal,
+    Math.min(OPENROUTER_TIMEOUT_MS, params.remainingMs)
+  );
   try {
     let response: Response;
     try {
@@ -316,7 +411,7 @@ async function extractWithOpenRouter(params: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
-        signal: controller.signal,
+        signal: request.signal,
         body: JSON.stringify({
           model,
           messages: [
@@ -329,64 +424,74 @@ async function extractWithOpenRouter(params: {
         }),
       });
     } catch (error) {
-      logModelFailure(params.failures, {
+      const timedOut = request.timedOut();
+      const failure: ModelAttemptFailure = {
         provider: "openrouter",
-        model,
+        modelId: model,
         status: null,
-        reason: error instanceof Error ? error.message : "request failed",
-      });
-      throw new Error("تعذر الاتصال بمزود القراءة الاحتياطي OpenRouter.");
+        reason: timedOut
+          ? `request timed out after ${OPENROUTER_TIMEOUT_MS} ms`
+          : error instanceof Error ? error.message : "request failed",
+        responseBodySnippet: "(no HTTP response)",
+        timedOut,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
     }
 
-    if (!response.ok) {
-      const detail = await responseErrorDetail(response);
-      logModelFailure(params.failures, {
+    const responseText = await readResponseBody(response);
+    if (request.timedOut()) {
+      const failure: ModelAttemptFailure = {
         provider: "openrouter",
-        model,
+        modelId: model,
         status: response.status,
-        reason: statusReason(response.status, detail),
-      });
-      throw new Error(`فشل نموذج OpenRouter (HTTP ${response.status}).`);
+        reason: `request timed out after ${OPENROUTER_TIMEOUT_MS} ms`,
+        responseBodySnippet: responseBodySnippet(responseText),
+        timedOut: true,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+    const snippet = responseBodySnippet(responseText);
+    if (!response.ok) {
+      const failure: ModelAttemptFailure = {
+        provider: "openrouter",
+        modelId: model,
+        status: response.status,
+        reason: statusReason(response.status, responseReason(responseText)),
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
     }
 
     let payload: {
       choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
     };
     try {
-      payload = await response.json();
+      payload = JSON.parse(responseText);
     } catch {
-      logModelFailure(params.failures, {
+      const failure: ModelAttemptFailure = {
         provider: "openrouter",
-        model,
+        modelId: model,
         status: response.status,
         reason: "invalid JSON response",
-      });
-      throw new Error("أعاد OpenRouter استجابة غير صالحة بصيغة JSON.");
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
     }
 
     const messageContent = payload.choices?.[0]?.message?.content;
     const rawText = typeof messageContent === "string"
       ? messageContent
       : messageContent?.map((part) => part.text || "").join("") || "";
-    const data = await parseAndValidateOutput(rawText, "openrouter", model, response.status, params.failures);
-    if (!data) {
-      throw new Error("لم يُرجع نموذج OpenRouter بيانات JSON صالحة.");
-    }
+    const data = await parseAndValidateOutput(rawText, "openrouter", model, response.status, params.failures, snippet);
 
     return { data, modeUsed: "gemini-cloud", modelUsed: model };
   } finally {
-    clearTimeout(timeout);
+    request.dispose();
   }
-}
-
-function allFailuresHaveStatus(failures: ModelAttemptFailure[], status: number): boolean {
-  return failures.length > 0 && failures.every((failure) => failure.status === status);
-}
-
-function finalFailureMessage(failures: ModelAttemptFailure[], lastError?: Error): string {
-  if (allFailuresHaveStatus(failures, 429)) return GEMINI_QUOTA_MESSAGE;
-  if (allFailuresHaveStatus(failures, 503)) return GEMINI_BUSY_MESSAGE;
-  return lastError?.message || "تعذر استخراج بيانات JSON صالحة من نماذج القراءة المتاحة.";
 }
 
 async function extractWithGemini(params: {
@@ -394,131 +499,125 @@ async function extractWithGemini(params: {
   mimeType: string;
 }): Promise<{ data: ExtractedCompanyData; modeUsed: "gemini-cloud"; modelUsed: string }> {
   const apiKeys = configuredGeminiApiKeys();
-  const isDocx = params.mimeType === DOCX_MIME_TYPE;
-  const docxText = isDocx ? await extractDocxText(params.buffer) : undefined;
-  const userParts = docxText
-    ? [{ text: `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}` }]
-    : [
-        {
-          text: "افحص كل صفحات السجل التجاري أو عقد التأسيس المرفق (صورة أو PDF) من أعلى إلى أسفل، واستخرج كل البيانات المقروءة بدقة حتى لو كانت باهتة أو مائلة أو مختومة، بصيغة JSON. لا تخمّن الأرقام غير المقروءة.",
-        },
-        {
-          inline_data: {
-            mime_type: params.mimeType,
-            data: params.buffer.toString("base64"),
-          },
-        },
-      ];
-  const body = JSON.stringify({
-    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-    contents: [{ role: "user", parts: userParts }],
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 8192,
-      responseMimeType: "application/json",
-    },
-  });
-
   const failures: ModelAttemptFailure[] = [];
-  let lastModelError: Error | undefined;
+  let lastFailure: ModelAttemptFailure | undefined;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GEMINI_ATTEMPT_WINDOW_MS);
+  const totalTimeout = setTimeout(
+    () => controller.abort(new Error("Total OCR timeout")),
+    GEMINI_TOTAL_TIMEOUT_MS
+  );
+  const deadline = Date.now() + GEMINI_TOTAL_TIMEOUT_MS;
 
   try {
+    const isDocx = params.mimeType === DOCX_MIME_TYPE;
+    const docxText = isDocx ? await extractDocxText(params.buffer) : undefined;
+    const userParts = docxText
+      ? [{ text: `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}` }]
+      : [
+          {
+            text: "افحص كل صفحات السجل التجاري أو عقد التأسيس المرفق (صورة أو PDF) من أعلى إلى أسفل، واستخرج كل البيانات المقروءة بدقة حتى لو كانت باهتة أو مائلة أو مختومة، بصيغة JSON. لا تخمّن الأرقام غير المقروءة.",
+          },
+          {
+            inline_data: {
+              mime_type: params.mimeType,
+              data: params.buffer.toString("base64"),
+            },
+          },
+        ];
+    const body = JSON.stringify({
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: "user", parts: userParts }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 8192,
+        responseMimeType: "application/json",
+      },
+    });
+    const distinctModelIds = new Set<string>();
+
     for (const apiKey of apiKeys) {
       if (controller.signal.aborted) break;
-      const availableModels = await getAvailableGeminiModels(apiKey, controller.signal, failures);
-      if (!availableModels) continue;
+      const result = await getAvailableGeminiModels(apiKey, controller.signal, failures);
+      let modelsToTry: string[];
+      if (result.failure) {
+        lastFailure = result.failure;
+        if (result.fatal) throw new Error(failureMessage(result.failure));
+        modelsToTry = [...GEMINI_FALLBACK_MODEL_IDS];
+      } else {
+        modelsToTry = prioritizeStrongModels(result.models);
+      }
 
-      const modelsToTry = prioritizeStrongModels(availableModels);
       if (modelsToTry.length === 0) {
-        logModelFailure(failures, {
+        const failure: ModelAttemptFailure = {
           provider: "gemini",
-          model: "models:list",
+          modelId: "models:list",
           status: 200,
           reason: "no eligible strong model supports generateContent",
-        });
-        lastModelError = new Error("لم يعثر Gemini API على نموذج قوي متاح يدعم generateContent.");
+          responseBodySnippet: "(ListModels returned no eligible OCR model)",
+        };
+        logModelFailure(failures, failure);
+        lastFailure = failure;
         continue;
       }
 
-      for (const currentModel of modelsToTry) {
+      for (const modelId of modelsToTry) {
         if (controller.signal.aborted) break;
-        const requestModel = () => fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(currentModel)}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: controller.signal,
-            body,
-          }
-        );
+        if (!distinctModelIds.has(modelId.toLowerCase())) {
+          if (distinctModelIds.size >= MAX_DISTINCT_GEMINI_MODELS) continue;
+          distinctModelIds.add(modelId.toLowerCase());
+        }
 
+        const request = createTimeoutSignal(controller.signal, GEMINI_MODEL_TIMEOUT_MS);
         let response: Response;
+        let responseText: string;
         try {
-          response = await requestModel();
+          response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey,
+              },
+              signal: request.signal,
+              body,
+            }
+          );
+          responseText = await readResponseBody(response);
+          if (request.timedOut()) throw new Error("Gemini response timed out");
         } catch (error) {
-          const reason = error instanceof Error ? error.message : "request failed";
-          logModelFailure(failures, {
+          const timedOut = request.timedOut();
+          const failure: ModelAttemptFailure = {
             provider: "gemini",
-            model: currentModel,
+            modelId,
             status: null,
-            reason,
-          });
-          lastModelError = new Error(`تعذر الاتصال بنموذج Gemini ${currentModel}.`);
+            reason: timedOut
+              ? `request timed out after ${GEMINI_MODEL_TIMEOUT_MS} ms`
+              : error instanceof Error ? error.message : "request failed",
+            responseBodySnippet: "(no HTTP response)",
+            timedOut,
+          };
+          logModelFailure(failures, failure);
+          lastFailure = failure;
+          if (!timedOut) throw new Error(failureMessage(failure));
           if (controller.signal.aborted) break;
           continue;
+        } finally {
+          request.dispose();
         }
 
-        if (response.status === 429) {
-          const detail = await responseErrorDetail(response);
-          logModelFailure(failures, {
-            provider: "gemini",
-            model: currentModel,
-            status: response.status,
-            reason: statusReason(response.status, detail),
-          });
-          lastModelError = new Error(`فشل نموذج Gemini (HTTP ${response.status}).`);
-          continue;
-        }
-
-        if (response.status === 503) {
-          const detail = await responseErrorDetail(response);
-          logModelFailure(failures, {
-            provider: "gemini",
-            model: currentModel,
-            status: response.status,
-            reason: statusReason(response.status, detail),
-          });
-          await new Promise((resolve) => setTimeout(resolve, 800));
-          if (controller.signal.aborted) break;
-          try {
-            response = await requestModel();
-          } catch (error) {
-            const reason = error instanceof Error ? error.message : "retry failed";
-            logModelFailure(failures, {
-              provider: "gemini",
-              model: currentModel,
-              status: null,
-              reason: `503 retry: ${reason}`,
-            });
-            lastModelError = new Error(`تعذر إعادة الاتصال بنموذج Gemini ${currentModel}.`);
-            continue;
-          }
-        }
-
+        const snippet = responseBodySnippet(responseText);
         if (!response.ok) {
-          const detail = await responseErrorDetail(response);
-          logModelFailure(failures, {
+          const failure: ModelAttemptFailure = {
             provider: "gemini",
-            model: currentModel,
+            modelId,
             status: response.status,
-            reason: statusReason(response.status, detail),
-          });
-          lastModelError = new Error(`فشل الاتصال بنموذج Gemini (HTTP ${response.status}).`);
+            reason: statusReason(response.status, responseReason(responseText)),
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, failure);
+          lastFailure = failure;
+          if (!isRetryableStatus(response.status)) throw new Error(failureMessage(failure));
           continue;
         }
 
@@ -529,28 +628,30 @@ async function extractWithGemini(params: {
           }>;
         };
         try {
-          payload = await response.json();
+          payload = JSON.parse(responseText);
         } catch {
-          logModelFailure(failures, {
+          const failure: ModelAttemptFailure = {
             provider: "gemini",
-            model: currentModel,
+            modelId,
             status: response.status,
             reason: "invalid JSON response",
-          });
-          lastModelError = new Error("لم يُرجع نموذج الذكاء الاصطناعي استجابة JSON صالحة.");
-          continue;
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, failure);
+          throw new Error(failureMessage(failure));
         }
 
         const candidate = payload.candidates?.[0];
         if (candidate?.finishReason === "MAX_TOKENS") {
-          logModelFailure(failures, {
+          const failure: ModelAttemptFailure = {
             provider: "gemini",
-            model: currentModel,
+            modelId,
             status: response.status,
             reason: "output truncated: MAX_TOKENS",
-          });
-          lastModelError = new Error("انتهى حد الإخراج قبل اكتمال بيانات JSON.");
-          continue;
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, failure);
+          throw new Error(failureMessage(failure));
         }
 
         const rawText = candidate?.content?.parts
@@ -560,36 +661,55 @@ async function extractWithGemini(params: {
         const data = await parseAndValidateOutput(
           rawText,
           "gemini",
-          currentModel,
+          modelId,
           response.status,
           failures,
+          snippet,
         );
-        if (data) {
-          return { data, modeUsed: "gemini-cloud", modelUsed: currentModel };
-        }
-        lastModelError = new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+        return { data, modeUsed: "gemini-cloud", modelUsed: modelId };
       }
     }
-  } finally {
-    clearTimeout(timeout);
-  }
 
-  if (process.env.OPENROUTER_API_KEY?.trim()) {
-    try {
+    if (
+      !controller.signal.aborted &&
+      process.env.OPENROUTER_API_KEY?.trim() &&
+      process.env.OPENROUTER_MODEL?.trim() &&
+      deadline > Date.now()
+    ) {
       return await extractWithOpenRouter({
         ...params,
-        docxText,
         failures,
+        parentSignal: controller.signal,
+        remainingMs: deadline - Date.now(),
       });
-    } catch (error) {
-      lastModelError = error instanceof Error ? error : new Error("تعذر استخدام مزود القراءة الاحتياطي.");
     }
-  }
 
-  if (apiKeys.length === 0 && !process.env.OPENROUTER_API_KEY?.trim()) {
-    throw new Error("مفتاح GEMINI_API_KEY غير مضبوط في ملف .env.local. احصل عليه مجاناً من aistudio.google.com.");
+    if (apiKeys.length === 0 && !process.env.OPENROUTER_API_KEY?.trim()) {
+      throw new Error("مفتاح GEMINI_API_KEY غير مضبوط في ملف .env.local. احصل عليه مجاناً من aistudio.google.com.");
+    }
+
+    if (apiKeys.length === 0 && process.env.OPENROUTER_API_KEY?.trim() && !process.env.OPENROUTER_MODEL?.trim()) {
+      throw new Error("يجب ضبط OPENROUTER_MODEL لتفعيل مزود القراءة الاحتياطي.");
+    }
+
+    if (controller.signal.aborted) {
+      const timedOutFailure: ModelAttemptFailure = {
+        provider: "gemini",
+        modelId: lastFailure?.modelId || "models:list",
+        status: lastFailure?.status ?? null,
+        reason: `total OCR request timed out after ${GEMINI_TOTAL_TIMEOUT_MS} ms`,
+        responseBodySnippet: lastFailure?.responseBodySnippet || "(no response before total timeout)",
+        timedOut: true,
+      };
+      logModelFailure(failures, timedOutFailure);
+      lastFailure = timedOutFailure;
+    }
+
+    if (lastFailure) throw new Error(failureMessage(lastFailure));
+    throw new Error("لم يعثر Gemini API على نموذج قوي متاح يدعم generateContent — النموذج: models:list");
+  } finally {
+    clearTimeout(totalTimeout);
   }
-  throw new Error(finalFailureMessage(failures, lastModelError));
 }
 
 export async function extractCompanyWithLocalAI(params: {
