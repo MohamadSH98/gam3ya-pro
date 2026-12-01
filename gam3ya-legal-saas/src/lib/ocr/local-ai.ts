@@ -722,3 +722,188 @@ export async function extractCompanyWithLocalAI(params: {
 }> {
   return extractWithGemini(params);
 }
+
+export async function generateStructuredJsonWithGemini(params: {
+  systemPrompt: string;
+  userPrompt: string;
+  buffer?: Buffer;
+  mimeType?: string;
+  maxOutputTokens?: number;
+}): Promise<{ data: unknown; modelUsed: string }> {
+  const apiKeys = configuredGeminiApiKeys();
+  if (apiKeys.length === 0) {
+    throw new Error("مفتاح GEMINI_API_KEY غير مضبوط في إعدادات الخادم.");
+  }
+
+  const failures: ModelAttemptFailure[] = [];
+  const controller = new AbortController();
+  const totalTimeout = setTimeout(
+    () => controller.abort(new Error("Total structured request timeout")),
+    GEMINI_TOTAL_TIMEOUT_MS
+  );
+  const distinctModelIds = new Set<string>();
+  let lastFailure: ModelAttemptFailure | undefined;
+
+  try {
+    const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
+      { text: params.userPrompt },
+    ];
+    if (params.buffer && params.mimeType) {
+      parts.push({
+        inline_data: {
+          mime_type: params.mimeType,
+          data: params.buffer.toString("base64"),
+        },
+      });
+    }
+
+    const body = JSON.stringify({
+      system_instruction: { parts: [{ text: params.systemPrompt }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: params.maxOutputTokens || 2048,
+        responseMimeType: "application/json",
+      },
+    });
+
+    for (const apiKey of apiKeys) {
+      if (controller.signal.aborted) break;
+      const result = await getAvailableGeminiModels(apiKey, controller.signal, failures);
+      const modelsToTry = result.failure
+        ? [...GEMINI_FALLBACK_MODEL_IDS]
+        : prioritizeStrongModels(result.models);
+      if (result.failure) {
+        lastFailure = result.failure;
+        if (result.fatal) throw new Error(failureMessage(result.failure));
+      }
+
+      if (modelsToTry.length === 0) {
+        lastFailure = {
+          provider: "gemini",
+          modelId: "models:list",
+          status: 200,
+          reason: "no eligible strong model supports generateContent",
+          responseBodySnippet: "(ListModels returned no eligible model)",
+        };
+        logModelFailure(failures, lastFailure);
+        continue;
+      }
+
+      for (const modelId of modelsToTry) {
+        if (controller.signal.aborted) break;
+        if (!distinctModelIds.has(modelId.toLowerCase())) {
+          if (distinctModelIds.size >= MAX_DISTINCT_GEMINI_MODELS) continue;
+          distinctModelIds.add(modelId.toLowerCase());
+        }
+
+        const request = createTimeoutSignal(controller.signal, GEMINI_MODEL_TIMEOUT_MS);
+        let response: Response;
+        let responseText: string;
+        try {
+          response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey,
+              },
+              signal: request.signal,
+              body,
+            }
+          );
+          responseText = await readResponseBody(response);
+          if (request.timedOut()) throw new Error("Gemini response timed out");
+        } catch (error) {
+          const timedOut = request.timedOut();
+          lastFailure = {
+            provider: "gemini",
+            modelId,
+            status: null,
+            reason: timedOut
+              ? `request timed out after ${GEMINI_MODEL_TIMEOUT_MS} ms`
+              : error instanceof Error ? error.message : "request failed",
+            responseBodySnippet: "(no HTTP response)",
+            timedOut,
+          };
+          logModelFailure(failures, lastFailure);
+          if (!timedOut) throw new Error(failureMessage(lastFailure));
+          continue;
+        } finally {
+          request.dispose();
+        }
+
+        const snippet = responseBodySnippet(responseText);
+        if (!response.ok) {
+          lastFailure = {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: statusReason(response.status, responseReason(responseText)),
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, lastFailure);
+          if (!isRetryableStatus(response.status)) throw new Error(failureMessage(lastFailure));
+          continue;
+        }
+
+        let payload: {
+          candidates?: Array<{
+            finishReason?: string;
+            content?: { parts?: Array<{ thought?: boolean; text?: string }> };
+          }>;
+        };
+        try {
+          payload = JSON.parse(responseText);
+        } catch {
+          lastFailure = {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: "invalid JSON response",
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, lastFailure);
+          throw new Error(failureMessage(lastFailure));
+        }
+
+        const candidate = payload.candidates?.[0];
+        if (candidate?.finishReason === "MAX_TOKENS") {
+          lastFailure = {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: "output truncated: MAX_TOKENS",
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, lastFailure);
+          throw new Error(failureMessage(lastFailure));
+        }
+
+        const rawText = candidate?.content?.parts
+          ?.filter((part) => part.thought !== true && typeof part.text === "string")
+          .map((part) => part.text)
+          .join("") || "";
+        try {
+          return { data: parseStrictJsonFromLlm(rawText), modelUsed: modelId };
+        } catch (error) {
+          lastFailure = {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: error instanceof Error ? error.message : "invalid JSON output",
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, lastFailure);
+          throw new Error(failureMessage(lastFailure));
+        }
+      }
+    }
+
+    if (lastFailure) throw new Error(failureMessage(lastFailure));
+    throw new Error("لم يعثر Gemini API على نموذج متاح يدعم generateContent.");
+  } finally {
+    clearTimeout(totalTimeout);
+  }
+}

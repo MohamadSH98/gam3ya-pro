@@ -11,6 +11,7 @@ import { uploadEncryptedObject } from "@/lib/security/r2";
 import { recordAuditLog } from "@/lib/security/audit";
 import { sendSecureDownloadLinkEmail } from "@/lib/email/resend";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { isPhase2MigrationMissing, PHASE2_MIGRATION_MESSAGE } from "@/lib/legal/phase2-schema";
 import type { AssemblyInput, CompanyRecord, FirmFixedData, PartnerRecord } from "@/types/legal";
 
 const GenerateAssemblySchema = z.object({
@@ -76,6 +77,77 @@ const GenerateAssemblySchema = z.object({
   attending_shares_percentage: z.number().min(0).max(100).default(100),
   approval_shares_percentage: z.number().min(0).max(100).default(100),
 });
+
+const PartnerSnapshotSchema = z.object({
+  id: z.string().min(1),
+  partner_type: z.enum(["natural", "legal"]),
+  partner_role_type: z.enum([
+    "partner", "owner", "shareholder", "board_chairman", "board_member",
+    "general_partner", "limited_partner", "branch_manager",
+  ]).optional(),
+  full_name: z.string().trim().min(1),
+  gender: z.enum(["male", "female"]).optional(),
+  nationality: z.string().optional(),
+  is_foreign: z.boolean().optional(),
+  id_type: z.enum(["national_id", "passport"]).optional(),
+  id_number: z.string().nullable().optional(),
+  id_expiry_date: z.string().nullable().optional(),
+  birth_date: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  commercial_register_number: z.string().nullable().optional(),
+  legal_representative_name: z.string().nullable().optional(),
+  legal_representative_title: z.string().nullable().optional(),
+  legal_representative_id: z.string().nullable().optional(),
+  legal_representative_nationality: z.string().nullable().optional(),
+  is_beneficial_owner: z.boolean().optional(),
+  beneficial_owner_name: z.string().nullable().optional(),
+  beneficial_owner_id: z.string().nullable().optional(),
+  shares: z.number().int().nonnegative(),
+  percentage: z.number().optional(),
+  is_manager: z.boolean().optional(),
+  has_full_authority: z.boolean().optional(),
+  authority_type: z.enum(["sole", "joint", "limited"]).optional(),
+  authority_details: z.string().nullable().optional(),
+}).passthrough();
+
+const StoredAmendmentsSchema = z.object({
+  modify_name: z.boolean().optional(),
+  new_name_ar: z.string().optional(),
+  modify_purpose: z.boolean().optional(),
+  new_purpose_text: z.string().optional(),
+  modify_address: z.boolean().optional(),
+  new_address: z.string().optional(),
+  modify_shares: z.boolean().optional(),
+  modify_management: z.boolean().optional(),
+  modify_auditor: z.boolean().optional(),
+  new_auditor: z.string().optional(),
+  capital_modification: z.boolean().optional(),
+  capital_increase: z.object({
+    new_capital: z.number().positive(),
+    new_share_count: z.number().int().positive(),
+    new_share_value: z.number().positive(),
+  }).optional(),
+  legal_form_transformation: z.boolean().optional(),
+  change_nationality: z.boolean().optional(),
+  increase_obligations: z.boolean().optional(),
+  dissolution_or_merger: z.boolean().optional(),
+  has_in_kind_shares: z.boolean().optional(),
+}).passthrough();
+
+const ANNOTATION_LABELS: Array<[keyof z.infer<typeof StoredAmendmentsSchema>, string]> = [
+  ["modify_name", "تعديل اسم الشركة"],
+  ["modify_purpose", "تعديل غرض الشركة"],
+  ["modify_address", "تعديل المركز الرئيسي"],
+  ["modify_shares", "تعديل هيكل الشركاء/المساهمين"],
+  ["modify_management", "تعديل الإدارة والتوقيع"],
+  ["modify_auditor", "تعديل مراقب الحسابات"],
+  ["capital_modification", "تعديل رأس المال"],
+  ["legal_form_transformation", "تحول الشكل القانوني"],
+  ["change_nationality", "تعديل جنسية الشركاء"],
+  ["increase_obligations", "زيادة التزامات الشركاء"],
+  ["dissolution_or_merger", "حل أو اندماج"],
+  ["has_in_kind_shares", "تقديم حصة عينية"],
+];
 
 export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAssemblySchema>) {
   const auth = await getAuthenticatedContext();
@@ -266,6 +338,152 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
 
   revalidatePath("/assemblies");
   return { success: true, documentId: docRow.id, docsCount: files.length, report };
+}
+
+export async function approveAndSyncAssemblyAction(assemblyId: string) {
+  const auth = await getAuthenticatedContext();
+  if (!auth) return { error: "غير مصرح. يرجى تسجيل الدخول." };
+
+  const parsedId = z.string().uuid().safeParse(assemblyId);
+  if (!parsedId.success) return { error: "رقم الجمعية غير صالح." };
+
+  const { data: assembly, error: assemblyError } = await auth.supabase
+    .from("assemblies")
+    .select("id, company_id, firm_id, amendments, new_partners_snapshot, synced_to_company_at")
+    .eq("id", parsedId.data)
+    .eq("firm_id", auth.profile.firm_id)
+    .maybeSingle();
+
+  if (assemblyError) {
+    return { error: isPhase2MigrationMissing(assemblyError) ? PHASE2_MIGRATION_MESSAGE : assemblyError.message };
+  }
+  if (!assembly) return { error: "الجمعية غير موجودة أو غير تابعة لمكتبك." };
+  if (assembly.synced_to_company_at) {
+    return { error: "تم ترحيل وتحديث بيانات الشركة من هذه الجمعية مسبقاً." };
+  }
+
+  const { data: company, error: companyError } = await auth.supabase
+    .from("companies")
+    .select("id, name_ar, address, capital, total_shares, share_value, purpose_text, current_auditor")
+    .eq("id", assembly.company_id)
+    .eq("firm_id", auth.profile.firm_id)
+    .maybeSingle();
+
+  if (companyError) return { error: companyError.message };
+  if (!company) return { error: "الشركة المرتبطة بالجمعية غير موجودة أو غير تابعة لمكتبك." };
+
+  const amendmentsResult = StoredAmendmentsSchema.safeParse(assembly.amendments || {});
+  if (!amendmentsResult.success) return { error: "بيانات التعديلات المحفوظة في الجمعية غير صالحة." };
+  const amendments = amendmentsResult.data;
+  const amendmentTypes: Array<{ type: string; label: string }> = [];
+  const addAmendment = (type: string, label: string) => amendmentTypes.push({ type, label });
+  if (
+    amendments.legal_form_transformation ||
+    amendments.change_nationality ||
+    amendments.increase_obligations ||
+    amendments.dissolution_or_merger
+  ) {
+    return { error: "تتضمن الجمعية تعديلاً لا يمكن ترحيله آلياً إلى أعمدة سجل الشركة الحالية." };
+  }
+  if (amendments.has_in_kind_shares && !amendments.capital_increase) {
+    return { error: "لا توجد بيانات زيادة رأس مال مرتبطة بالحصة العينية لترحيلها." };
+  }
+
+  if (amendments.modify_name) {
+    const name = amendments.new_name_ar?.trim();
+    if (!name) return { error: "تعذر ترحيل تعديل اسم الشركة لعدم وجود الاسم الجديد." };
+  }
+  if (amendments.modify_address) {
+    const address = amendments.new_address?.trim();
+    if (!address) return { error: "تعذر ترحيل تعديل المركز الرئيسي لعدم وجود العنوان الجديد." };
+  }
+  if (amendments.modify_purpose) {
+    const purpose = amendments.new_purpose_text?.trim();
+    if (!purpose) return { error: "تعذر ترحيل تعديل غرض الشركة لعدم وجود الغرض الجديد." };
+  }
+  if (amendments.modify_auditor) {
+    const auditor = amendments.new_auditor?.trim();
+    if (!auditor) return { error: "تعذر ترحيل تعديل مراقب الحسابات لعدم وجود الاسم الجديد." };
+  }
+  if (!amendments.capital_increase && amendments.capital_modification) {
+    return { error: "لا توجد بيانات زيادة/تخفيض رأس المال المعتمدة لترحيلها إلى سجل الشركة." };
+  }
+
+  for (const [type, label] of ANNOTATION_LABELS) {
+    if (amendments[type] === true) addAmendment(String(type), label);
+  }
+  if (amendments.capital_increase && !amendments.capital_modification) {
+    addAmendment("capital_increase", "زيادة رأس المال");
+  }
+  if (amendments.legal_form_transformation) {
+    return { error: "يلزم تحديد الشكل القانوني الناتج قبل ترحيل التحول إلى سجل الشركة." };
+  }
+
+  const syncPartners = Boolean(
+    amendments.modify_shares || amendments.modify_management || amendments.capital_increase
+  );
+  if (syncPartners) {
+    const snapshotResult = z.array(PartnerSnapshotSchema).safeParse(assembly.new_partners_snapshot || []);
+    if (!snapshotResult.success || snapshotResult.data.length === 0) {
+      return { error: "تعذر ترحيل هيكل الشركاء؛ لقطة الشركاء بعد التعديل غير مكتملة." };
+    }
+
+    const newPartners = snapshotResult.data;
+    const totalSnapshotShares = newPartners.reduce((sum, partner) => sum + partner.shares, 0);
+    const expectedShares = amendments.capital_increase?.new_share_count ?? Number(company.total_shares);
+    if (!Number.isSafeInteger(totalSnapshotShares) || totalSnapshotShares !== expectedShares) {
+      return { error: "مجموع حصص الشركاء بعد التعديل لا يساوي إجمالي الحصص/الأسهم المعتمد." };
+    }
+
+    if (amendments.capital_increase) {
+      const { new_capital: capital, new_share_count: shares, new_share_value: shareValue } = amendments.capital_increase;
+      const capitalPiasters = Math.round(capital * 100);
+      const shareValuePiasters = Math.round(shareValue * 100);
+      if (
+        !Number.isSafeInteger(totalSnapshotShares) ||
+        totalSnapshotShares !== shares ||
+        Math.abs(capital * 100 - capitalPiasters) > 1e-8 ||
+        Math.abs(shareValue * 100 - shareValuePiasters) > 1e-8 ||
+        !Number.isSafeInteger(capitalPiasters) ||
+        !Number.isSafeInteger(shareValuePiasters) ||
+        BigInt(shares) * BigInt(shareValuePiasters) !== BigInt(capitalPiasters)
+      ) {
+        return { error: "بيانات زيادة رأس المال أو توزيع الحصص لا تتطابق؛ لم يتم تحديث الشركة." };
+      }
+    }
+  }
+
+  if (amendmentTypes.length === 0) {
+    return { error: "لا توجد تعديلات مسجلة قابلة للاعتماد والترحيل من هذه الجمعية." };
+  }
+
+  const { data: syncResult, error: syncError } = await auth.supabase.rpc("approve_and_sync_assembly", {
+    p_assembly_id: parsedId.data,
+  });
+
+  if (syncError) {
+    return { error: isPhase2MigrationMissing(syncError) ? PHASE2_MIGRATION_MESSAGE : syncError.message };
+  }
+
+  const result = syncResult as { already_synced?: boolean; annotation_id?: string } | null;
+  if (result?.already_synced) {
+    return { error: "تم ترحيل وتحديث بيانات الشركة من هذه الجمعية مسبقاً." };
+  }
+  if (!result?.annotation_id) return { error: "لم يُرجع النظام رقم التأشيرة بعد الترحيل." };
+
+  await recordAuditLog({
+    supabase: auth.supabase,
+    firmId: auth.profile.firm_id,
+    userId: auth.user.id,
+    action: "ASSEMBLY_APPROVED_AND_SYNCED",
+    entityType: "assembly",
+    entityId: parsedId.data,
+    details: { company_id: assembly.company_id, annotation_id: result.annotation_id },
+  });
+
+  revalidatePath("/companies");
+  revalidatePath("/assemblies");
+  return { success: true, annotationId: result.annotation_id };
 }
 
 export async function shareDocumentByEmailAction(documentId: string, recipientEmail: string) {

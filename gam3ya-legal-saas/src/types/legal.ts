@@ -98,6 +98,7 @@ export interface PartnerRecord {
   has_full_authority: boolean;
   authority_type: AuthorityType;
   authority_details?: string;
+  is_current?: boolean;
 }
 
 export interface CompanyRecord {
@@ -127,6 +128,20 @@ export interface CompanyRecord {
   purpose_activities: string[];
   article_mapping: ArticleMapping;
   invitation_notice_days: number;
+}
+
+export interface CompanyAnnotationRecord {
+  id: string;
+  firm_id: string;
+  company_id: string;
+  assembly_id: string;
+  annotation_date: string;
+  summary_ar: string;
+  amendment_types: unknown;
+  before_snapshot: unknown;
+  after_snapshot: unknown;
+  approved_by: string | null;
+  created_at: string;
 }
 
 export interface AssemblyAmendments {

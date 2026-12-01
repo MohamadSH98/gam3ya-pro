@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileArchive, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FileArchive, LoaderCircle, Plus, ShieldCheck, Sparkles, Trash2, Upload } from "lucide-react";
 import { validateAssemblyCompliance } from "@/lib/legal/validator";
 import { computeShareTransfers } from "@/lib/legal/transfers";
 import { getGafiChecklistItems } from "@/lib/legal/gafi-checklist";
+import {
+  COMMERCIAL_REGISTER_WARNING,
+  isCommercialRegisterOver90Days,
+} from "@/lib/legal/commercial-register";
 import { getRequiredInvitationNoticeDays } from "@/lib/legal/quorum-validator";
 import { tafqeetEGP, tafqeetShares } from "@/lib/legal/tafqeet";
 import { parseEgyptianNationalId } from "@/lib/legal/arabic-grammar";
@@ -32,6 +36,33 @@ import { formatEGP, isForeignNationality } from "@/lib/utils";
 interface CompanyWithPartners extends CompanyRecord {
   partners: Array<PartnerRecord & { is_current?: boolean }>;
 }
+
+type ParsedAssemblyIntent = {
+  activePresets?: AssemblyPresetId[];
+  newAddress?: string;
+  newCompanyName?: string;
+  newCapital?: string;
+  newShareCount?: string;
+  capitalIncreaseMode?: "proportional" | "custom";
+  addedPurpose?: string;
+  managerAction?: AssemblyPresetValues["managementAction"];
+  managerName?: string;
+  managerNationalId?: string;
+  managerNationality?: string;
+  managerGender?: AssemblyPresetValues["managerGender"];
+  managerIdType?: AssemblyPresetValues["managerIdType"];
+  managerSigningAuthority?: AssemblyPresetValues["signingAuthority"];
+  shareTransfer?: {
+    transferSellerId?: string;
+    buyerName?: string;
+    buyerId?: string;
+    buyerNationality?: string;
+    buyerGender?: AssemblyPresetValues["buyerGender"];
+    transferredShares?: string;
+  };
+  meetingDate?: string;
+  meetingTime?: string;
+};
 
 function getPartnerGender(
   gender: PartnerRecord["gender"],
@@ -332,6 +363,12 @@ export function AssemblyWizard({
   const [error, setError] = useState<string | null>(null);
   const [generatedDocId, setGeneratedDocId] = useState<string | null>(null);
   const [generatedSupplementalFileNames, setGeneratedSupplementalFileNames] = useState<string[] | null>(null);
+  const [quickCommand, setQuickCommand] = useState("");
+  const [parsingQuickCommand, setParsingQuickCommand] = useState(false);
+  const [quickCommandError, setQuickCommandError] = useState<string | null>(null);
+  const [showAutoFillNotice, setShowAutoFillNotice] = useState(false);
+  const [attachmentScanTarget, setAttachmentScanTarget] = useState<"lease" | "manager" | "buyer" | null>(null);
+  const [attachmentScanError, setAttachmentScanError] = useState<string | null>(null);
 
   const selectedCompany = company;
   if (!selectedCompany) {
@@ -384,6 +421,9 @@ export function AssemblyWizard({
     setNewAuditor(firmFixedData.default_new_auditor || "");
     setSelectedPresets([]);
     setResolutionOverride(null);
+    setShowAutoFillNotice(false);
+    setQuickCommandError(null);
+    setAttachmentScanError(null);
     setManagementAction("appoint");
     setManagerName(chair?.full_name || "");
     setManagerGender(getPartnerGender(chair?.gender || "male", chair?.id_number, chair?.nationality, chair?.id_type));
@@ -502,6 +542,148 @@ export function AssemblyWizard({
     syncPresetPartners(selectedPresets, undefined, values);
     setModifyShares(true);
     setResolutionOverride(null);
+  }
+
+  async function fillFromQuickCommand() {
+    if (!quickCommand.trim()) {
+      setQuickCommandError("اكتب الأمر المطلوب أولاً.");
+      return;
+    }
+
+    setParsingQuickCommand(true);
+    setQuickCommandError(null);
+    try {
+      const response = await fetch("/api/assemblies/parse-intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: quickCommand,
+          currentCompany: {
+            name: activeCompany.name_ar,
+            address: activeCompany.address || "",
+            capital: activeCompany.capital,
+            legalForm: activeCompany.company_type,
+            shareholders: registeredPartners.map((partner) => ({
+              id: partner.id,
+              name: partner.full_name,
+              shares: partner.shares,
+            })),
+          },
+        }),
+      });
+      const result = await response.json() as { data?: ParsedAssemblyIntent; error?: string };
+      if (!response.ok || !result.data) {
+        throw new Error(result.error || "تعذر تحليل الأمر. يرجى المحاولة مرة أخرى.");
+      }
+
+      const intent = result.data;
+      const nextPresets = (intent.activePresets || [])
+        .filter((presetId) => availablePresets.some((preset) => preset.id === presetId));
+      const nextManagement = {
+        managementAction: intent.managerAction || managementAction,
+        managerName: intent.managerName ?? managerName,
+        managerGender: intent.managerGender || managerGender,
+        managerNationalId: intent.managerNationalId ?? managerNationalId,
+        managerNationality: intent.managerNationality ?? managerNationality,
+        managerIdType: intent.managerIdType || managerIdType,
+        signingAuthority: intent.managerSigningAuthority || signingAuthority,
+      };
+      const nextTransfer = {
+        transferSellerId: intent.shareTransfer?.transferSellerId || transferSellerId,
+        buyerName: intent.shareTransfer?.buyerName ?? buyerName,
+        buyerId: intent.shareTransfer?.buyerId ?? buyerId,
+        buyerNationality: intent.shareTransfer?.buyerNationality ?? buyerNationality,
+        buyerGender: intent.shareTransfer?.buyerGender || buyerGender,
+        transferredShares: intent.shareTransfer?.transferredShares ?? transferredShares,
+      };
+
+      setSelectedPresets(nextPresets);
+      setModifyAddress(nextPresets.includes("headquarters"));
+      setModifyManagement(nextPresets.includes("management"));
+      setModifyPurpose(nextPresets.includes("purpose"));
+      setModifyName(nextPresets.includes("name"));
+      setModifyCapital(nextPresets.includes("capital_increase"));
+      setModifyShares(nextPresets.includes("share_transfer"));
+      if (intent.newAddress !== undefined) setNewAddress(intent.newAddress);
+      if (intent.newCompanyName !== undefined) setNewName(intent.newCompanyName);
+      if (intent.addedPurpose !== undefined) setNewPurpose(intent.addedPurpose);
+      if (intent.newCapital !== undefined) setNewCapital(intent.newCapital);
+      if (intent.newShareCount !== undefined) setNewShareCount(intent.newShareCount);
+      if (intent.capitalIncreaseMode) setCapitalAllocationMode(intent.capitalIncreaseMode);
+      if (intent.meetingDate) setAssemblyDate(intent.meetingDate);
+      if (intent.meetingTime) setAssemblyTime(intent.meetingTime);
+      setManagementAction(nextManagement.managementAction);
+      setManagerName(nextManagement.managerName);
+      setManagerGender(nextManagement.managerGender);
+      setManagerNationalId(nextManagement.managerNationalId);
+      setManagerNationality(nextManagement.managerNationality);
+      setManagerIdType(nextManagement.managerIdType);
+      setSigningAuthority(nextManagement.signingAuthority);
+      setTransferSellerId(nextTransfer.transferSellerId);
+      setBuyerName(nextTransfer.buyerName);
+      setBuyerId(nextTransfer.buyerId);
+      setBuyerNationality(nextTransfer.buyerNationality);
+      setBuyerGender(nextTransfer.buyerGender);
+      setTransferredShares(nextTransfer.transferredShares);
+      syncPresetPartners(nextPresets, nextManagement, nextTransfer);
+      setResolutionOverride(null);
+      setShowAutoFillNotice(true);
+    } catch (error) {
+      setQuickCommandError(error instanceof Error ? error.message : "تعذر تحليل الأمر السريع.");
+    } finally {
+      setParsingQuickCommand(false);
+    }
+  }
+
+  async function scanAttachment(file: File, docType: "id_card" | "lease", target: "lease" | "manager" | "buyer") {
+    setAttachmentScanTarget(target);
+    setAttachmentScanError(null);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("docType", docType);
+      const response = await fetch("/api/ocr/extract-attachment", { method: "POST", body: formData });
+      const result = await response.json() as {
+        data?: {
+          propertyAddress?: string;
+          fullName?: string;
+          nationalIdOrPassport?: string;
+          nationality?: string;
+          gender?: "male" | "female";
+        };
+        error?: string;
+      };
+      if (!response.ok || !result.data) {
+        throw new Error(result.error || "تعذرت قراءة المستند المرفق.");
+      }
+      if (target === "lease") {
+        setNewAddress(result.data.propertyAddress || "");
+        setModifyAddress(true);
+        setSelectedPresets((current) => current.includes("headquarters") ? current : [...current, "headquarters"]);
+      } else if (target === "manager") {
+        const nationalId = result.data.nationalIdOrPassport || "";
+        updateManagementValues({
+          managerName: result.data.fullName || managerName,
+          managerNationalId: nationalId,
+          managerNationality: result.data.nationality || managerNationality,
+          managerGender: result.data.gender || managerGender,
+          managerIdType: /^\d{14}$/.test(nationalId) ? "national_id" : "passport",
+        });
+      } else {
+        const buyerIdentity = result.data.nationalIdOrPassport || "";
+        updateTransferValues({
+          buyerName: result.data.fullName || buyerName,
+          buyerId: buyerIdentity,
+          buyerNationality: result.data.nationality || buyerNationality,
+          buyerGender: result.data.gender || buyerGender,
+        });
+      }
+      setResolutionOverride(null);
+    } catch (error) {
+      setAttachmentScanError(error instanceof Error ? error.message : "تعذرت قراءة المستند المرفق.");
+    } finally {
+      setAttachmentScanTarget(null);
+    }
   }
 
   const baseEffectiveNewPartners = modifyShares || modifyManagement ? newPartners : registeredPartners;
@@ -801,6 +983,51 @@ export function AssemblyWizard({
   return (
     <div dir="rtl" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <div className="lg:col-span-7 space-y-5">
+        <section className="rounded-2xl border border-violet-200 bg-gradient-to-l from-violet-50 to-white p-5 shadow-sm" aria-labelledby="quick-command-title">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-violet-700" aria-hidden="true" />
+            <h2 id="quick-command-title" className="text-sm font-extrabold text-slate-900">
+              شريط الأمر السريع (مساعد التعبئة الذكي)
+            </h2>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            اكتب التعديل المطلوب وسيتم تعبئة الخانات المناسبة فقط، مع بقاء الصياغة القانونية ثابتة ومعتمدة.
+          </p>
+          <textarea
+            value={quickCommand}
+            onChange={(event) => setQuickCommand(event.target.value)}
+            rows={2}
+            maxLength={2000}
+            placeholder="مثال: زوّد رأس المال لنص مليون جنيه وغيّر المقر لمدينة نصر"
+            className="mt-3 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+          />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={fillFromQuickCommand}
+              disabled={parsingQuickCommand}
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-violet-800 disabled:cursor-wait disabled:opacity-60"
+            >
+              {parsingQuickCommand
+                ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+              تعبئة الخانات تلقائياً
+            </button>
+            <span className="text-[11px] text-slate-500">ستتم مراجعة البيانات قبل توليد الملفات.</span>
+          </div>
+          {quickCommandError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{quickCommandError}</p>}
+          {attachmentScanError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{attachmentScanError}</p>}
+          {showAutoFillNotice && (
+            <p role="status" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold leading-relaxed text-amber-900">
+              تمت تعبئة الخانات آلياً من الأمر السريع — يرجى مراجعة الأرقام والأسماء بدقة قبل توليد الملفات
+            </p>
+          )}
+        </section>
+        {isCommercialRegisterOver90Days(activeCompany.register_date) && (
+          <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold leading-6 text-amber-900">
+            {COMMERCIAL_REGISTER_WARNING}
+          </div>
+        )}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
           <h2 className="text-sm font-extrabold text-slate-900">
             {isOpc ? "1. إعداد قرار مالك الشركة" : "1. اختيار الكيان والتواريخ والنصاب"}
@@ -989,6 +1216,23 @@ export function AssemblyWizard({
           {selectedPresets.includes("headquarters") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
               <p className="text-xs font-bold text-slate-700">المركز الرئيسي الحالي: {company.address}</p>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                {attachmentScanTarget === "lease"
+                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                مسح عقد الإيجار/التمليك
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  disabled={attachmentScanTarget !== null}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void scanAttachment(file, "lease", "lease");
+                  }}
+                />
+              </label>
               <label className="block text-xs font-bold text-slate-600">المركز الرئيسي الجديد</label>
               <input value={newAddress} onChange={(e) => { setNewAddress(e.target.value); setResolutionOverride(null); }} placeholder="العنوان الجديد" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
             </div>
@@ -996,6 +1240,23 @@ export function AssemblyWizard({
 
           {selectedPresets.includes("management") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                {attachmentScanTarget === "manager"
+                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                مسح بطاقة/جواز المدير
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  disabled={attachmentScanTarget !== null}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void scanAttachment(file, "id_card", "manager");
+                  }}
+                />
+              </label>
               <label className="text-xs font-bold text-slate-600">
                 إجراء المدير
                 <select value={managementAction} onChange={(e) => updateManagementValues({ managementAction: e.target.value as AssemblyPresetValues["managementAction"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
@@ -1125,6 +1386,23 @@ export function AssemblyWizard({
 
           {selectedPresets.includes("share_transfer") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                {attachmentScanTarget === "buyer"
+                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                مسح بطاقة/جواز المتنازل إليه
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  disabled={attachmentScanTarget !== null}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void scanAttachment(file, "id_card", "buyer");
+                  }}
+                />
+              </label>
               <label className="text-xs font-bold text-slate-600">
                 الشريك المتنازل
                 <select value={transferSellerId} onChange={(e) => updateTransferValues({ transferSellerId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">

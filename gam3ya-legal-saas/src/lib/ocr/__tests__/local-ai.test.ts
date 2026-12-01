@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { extractCompanyWithLocalAI } from "../local-ai";
+import { extractCompanyWithLocalAI, generateStructuredJsonWithGemini } from "../local-ai";
 
 function geminiResponse(status = 200, payload?: unknown): Response {
   return new Response(
@@ -58,6 +58,68 @@ describe("Gemini OCR model discovery and fallback", () => {
     expect(String(vi.mocked(fetch).mock.calls[1][0])).toBe(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
     );
+  });
+
+  it("uses strict JSON generation and ignores Gemini thought parts for structured requests", async () => {
+    let generationBody: Record<string, unknown> | undefined;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-2.5-flash"]);
+      generationBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return geminiResponse(200, {
+        candidates: [{
+          content: {
+            parts: [
+              { thought: true, text: '{"activePresets":["name"]}' },
+              { text: '{"activePresets":["headquarters"]}' },
+            ],
+          },
+        }],
+      });
+    });
+
+    const result = await generateStructuredJsonWithGemini({
+      systemPrompt: "structured-only",
+      userPrompt: "parse intent",
+      buffer: Buffer.from("attachment"),
+      mimeType: "application/pdf",
+    });
+
+    expect(result.data).toEqual({ activePresets: ["headquarters"] });
+    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(generationBody?.generationConfig).toEqual({
+      temperature: 0.1,
+      maxOutputTokens: 2048,
+      responseMimeType: "application/json",
+    });
+    expect(generationBody?.system_instruction).toEqual({ parts: [{ text: "structured-only" }] });
+    expect(generationBody?.contents).toEqual([{
+      role: "user",
+      parts: [
+        { text: "parse intent" },
+        { inline_data: { mime_type: "application/pdf", data: Buffer.from("attachment").toString("base64") } },
+      ],
+    }]);
+  });
+
+  it("uses the verified model fallback IDs when structured requests cannot list live models", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) return geminiResponse(500);
+      if (String(input).endsWith("/gemini-2.5-flash:generateContent")) return geminiResponse(404);
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+      });
+    });
+
+    const result = await generateStructuredJsonWithGemini({
+      systemPrompt: "structured-only",
+      userPrompt: "parse intent",
+    });
+
+    expect(result).toEqual({ data: { ok: true }, modelUsed: "gemini-2.5-pro" });
+    expect(vi.mocked(fetch).mock.calls.slice(1).map(([url]) => String(url))).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+    ]);
   });
 
   it("normalizes the models/ prefix and ignores entries without generateContent support", async () => {

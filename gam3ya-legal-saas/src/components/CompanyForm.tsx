@@ -45,6 +45,7 @@ export function CompanyForm() {
   const [targetTransform, setTargetTransform] = useState<"llc" | "jsc">("llc");
   const [registerNumber, setRegisterNumber] = useState("");
   const [registerOffice, setRegisterOffice] = useState("استثمار القاهرة");
+  const [registerDate, setRegisterDate] = useState("");
   const [address, setAddress] = useState("");
   const [capital, setCapital] = useState(50000);
   const [authorizedCapital, setAuthorizedCapital] = useState<number | "">("");
@@ -97,6 +98,7 @@ export function CompanyForm() {
     setLawType(data.law_type);
     if (data.register_number) setRegisterNumber(data.register_number);
     if (data.register_office) setRegisterOffice(data.register_office);
+    if (data.register_date) setRegisterDate(data.register_date);
     if (data.address) setAddress(data.address);
     if (data.capital > 0) setCapital(data.capital);
     if (data.total_shares > 0) setTotalShares(data.total_shares);
@@ -138,6 +140,7 @@ export function CompanyForm() {
       target_transformed_type: targetTransform,
       register_number: registerNumber,
       register_office: registerOffice,
+      register_date: registerDate || null,
       address,
       capital: Number(capital),
       authorized_capital: authorizedCapital === "" ? null : Number(authorizedCapital),
@@ -234,6 +237,10 @@ export function CompanyForm() {
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">مكتب السجل التجاري</label>
               <input value={registerOffice} onChange={(e) => setRegisterOffice(e.target.value)} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ مستخرج السجل التجاري</label>
+              <input type="date" value={registerDate} onChange={(e) => setRegisterDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">مهلة الدعوة بالعقد (أيام)</label>

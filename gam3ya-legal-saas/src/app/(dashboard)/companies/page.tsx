@@ -1,8 +1,80 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
-import { formatEGP } from "@/lib/utils";
+import { formatDateDMY, formatEGP } from "@/lib/utils";
 import { DeleteCompanyButton } from "@/components/DeleteCompanyButton";
+import {
+  COMMERCIAL_REGISTER_WARNING,
+  isCommercialRegisterOver90Days,
+} from "@/lib/legal/commercial-register";
+import { isPhase2MigrationMissing, PHASE2_MIGRATION_MESSAGE } from "@/lib/legal/phase2-schema";
+import type { CompanyAnnotationRecord } from "@/types/legal";
+
+type SnapshotObject = Record<string, unknown>;
+
+function partnerRoleLabel(value: unknown): string {
+  const labels: Record<string, string> = {
+    partner: "شريك",
+    owner: "مالك",
+    shareholder: "مساهم",
+    board_chairman: "رئيس مجلس الإدارة",
+    board_member: "عضو مجلس الإدارة",
+    general_partner: "شريك متضامن",
+    limited_partner: "شريك موصي",
+    branch_manager: "مدير فرع",
+  };
+  return typeof value === "string" ? labels[value] || "" : "";
+}
+
+function asSnapshotObject(value: unknown): SnapshotObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as SnapshotObject
+    : {};
+}
+
+function AnnotationSnapshot({ title, snapshot }: { title: string; snapshot: unknown }) {
+  const root = asSnapshotObject(snapshot);
+  const company = asSnapshotObject(root.company);
+  const partners = Array.isArray(root.partners) ? root.partners.map(asSnapshotObject) : [];
+  const details: Array<[string, string]> = [
+    ["اسم الشركة", String(company.name_ar || "—")],
+    ["المركز الرئيسي", String(company.address || "—")],
+    ["رأس المال", `${formatEGP(Number(company.capital) || 0)} ج.م`],
+    ["عدد الحصص/الأسهم", formatEGP(Number(company.total_shares) || 0)],
+    ["الغرض", String(company.purpose_text || "—")],
+    ["مراقب الحسابات", String(company.current_auditor || "—")],
+  ];
+
+  return (
+    <details className="rounded-lg border border-slate-200 bg-white p-2">
+      <summary className="cursor-pointer text-xs font-extrabold text-slate-700">{title}</summary>
+      <dl className="mt-2 space-y-1 text-[11px]">
+        {details.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[110px_1fr] gap-2">
+            <dt className="font-bold text-slate-500">{label}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[11px] font-bold text-slate-600">الشركاء / المساهمون:</p>
+      {partners.length ? (
+        <ul className="mt-1 space-y-1 text-[11px]">
+          {partners.map((partner, index) => (
+            <li key={`${String(partner.id || partner.full_name)}-${index}`} className="flex flex-wrap justify-between gap-x-3">
+              <span>
+                {String(partner.full_name || "—")}
+                {partner.is_manager === true ? " — مدير" : ""}
+                {partnerRoleLabel(partner.partner_role_type) ? ` — ${partnerRoleLabel(partner.partner_role_type)}` : ""}
+                {partner.is_current === false ? " (غير حالي)" : ""}
+              </span>
+              <span>{formatEGP(Number(partner.shares) || 0)} — {Number(partner.percentage || 0).toFixed(2)}%</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-1 text-[11px] text-slate-500">لا توجد بيانات أطراف محفوظة في اللقطة.</p>}
+    </details>
+  );
+}
 
 export default async function CompaniesPage() {
   const auth = await getAuthenticatedContext();
@@ -10,11 +82,27 @@ export default async function CompaniesPage() {
 
   const { data: companies } = await auth.supabase
     .from("companies")
-    .select("id, name_ar, company_type, law_type, register_number, register_office, capital, total_shares")
+    .select("id, name_ar, company_type, law_type, register_number, register_office, register_date, capital, total_shares")
     .order("created_at", { ascending: false });
+  const annotationResult = await auth.supabase
+    .from("company_annotations")
+    .select("id, firm_id, company_id, assembly_id, annotation_date, summary_ar, amendment_types, before_snapshot, after_snapshot, approved_by, created_at")
+    .order("annotation_date", { ascending: false });
+  const annotations = (annotationResult.data || []) as CompanyAnnotationRecord[];
+  const migrationMissing = isPhase2MigrationMissing(annotationResult.error);
 
   return (
     <div className="space-y-5">
+      {migrationMissing && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+          {PHASE2_MIGRATION_MESSAGE}
+        </div>
+      )}
+      {annotationResult.error && !migrationMissing && (
+        <div role="status" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">
+          تعذر تحميل سجل التأشيرات التاريخي. يرجى إعادة المحاولة أو مراجعة مسؤول النظام.
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900">الشركات المسجلة</h1>
@@ -41,7 +129,41 @@ export default async function CompaniesPage() {
             <tbody className="divide-y divide-slate-100">
               {(companies || []).map((c) => (
                 <tr key={c.id}>
-                  <td className="p-3 font-bold text-slate-900 whitespace-nowrap">{c.name_ar}</td>
+                  <td className="p-3 font-bold text-slate-900">
+                    <div className="space-y-2">
+                      <p className="whitespace-nowrap">{c.name_ar}</p>
+                      {isCommercialRegisterOver90Days(c.register_date) && (
+                        <p className="max-w-md rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] font-bold leading-5 text-amber-900">
+                          {COMMERCIAL_REGISTER_WARNING}
+                        </p>
+                      )}
+                      {!migrationMissing && (
+                        <details className="max-w-xl rounded-lg border border-slate-200 bg-slate-50 p-2">
+                          <summary className="cursor-pointer text-[11px] font-extrabold text-slate-700">
+                            سجل التأشيرات التاريخي ({annotations.filter((annotation) => annotation.company_id === c.id).length})
+                          </summary>
+                          <div className="mt-2 space-y-2">
+                            {annotations
+                              .filter((annotation) => annotation.company_id === c.id)
+                              .map((annotation) => (
+                                <article key={annotation.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                                  <p className="text-[11px] font-extrabold text-slate-800">
+                                    {formatDateDMY(annotation.annotation_date)} — {annotation.summary_ar}
+                                  </p>
+                                  <div className="mt-2 grid gap-2 md:grid-cols-2">
+                                    <AnnotationSnapshot title="قبل التعديل" snapshot={annotation.before_snapshot} />
+                                    <AnnotationSnapshot title="بعد التعديل" snapshot={annotation.after_snapshot} />
+                                  </div>
+                                </article>
+                              ))}
+                            {!annotations.some((annotation) => annotation.company_id === c.id) && (
+                              <p className="text-[11px] text-slate-500">لا توجد تأشيرات مسجلة لهذه الشركة بعد.</p>
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  </td>
                   <td className="p-3 text-xs whitespace-nowrap">{c.company_type === "llc" ? "ش.ذ.م.م" : "شخص واحد"}</td>
                   <td className="p-3 text-xs whitespace-nowrap">{c.register_number} ({c.register_office})</td>
                   <td className="p-3 text-xs font-bold whitespace-nowrap">{formatEGP(Number(c.capital))} ج.م</td>
