@@ -62,7 +62,7 @@ function makeRun(text: string, opts?: { bold?: boolean; size?: number; color?: s
   });
 }
 
-function p(text: string, opts?: { bold?: boolean; center?: boolean; heading?: boolean; spaceAfter?: number }): Paragraph {
+export function p(text: string, opts?: { bold?: boolean; center?: boolean; heading?: boolean; spaceAfter?: number }): Paragraph {
   return new Paragraph({
     bidirectional: true,
     alignment: opts?.center ? AlignmentType.CENTER : AlignmentType.RIGHT,
@@ -78,7 +78,7 @@ function p(text: string, opts?: { bold?: boolean; center?: boolean; heading?: bo
   });
 }
 
-function buildRtlTable(headers: string[], rows: string[][]): Table {
+export function buildRtlTable(headers: string[], rows: string[][]): Table {
   const border = { style: BorderStyle.SINGLE, size: 6, color: "334155" };
   const borders = { top: border, bottom: border, left: border, right: border };
 
@@ -126,7 +126,7 @@ function buildRtlTable(headers: string[], rows: string[][]): Table {
   });
 }
 
-async function packDoc(title: string, companyHeader: string, companyFooter: string, children: (Paragraph | Table)[]): Promise<Buffer> {
+export async function packDoc(title: string, companyHeader: string, companyFooter: string, children: (Paragraph | Table)[]): Promise<Buffer> {
   const doc = new Document({
     sections: [
       {

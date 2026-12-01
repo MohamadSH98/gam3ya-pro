@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Building2,
   CreditCard,
+  FilePlus2,
   FileText,
   FlaskConical,
   Landmark,
@@ -23,6 +24,7 @@ import { BrandIcon } from "./BrandIcon";
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
   { href: "/companies", label: "الشركات (الـ 7 نماذج)", icon: Building2 },
+  { href: "/incorporations", label: "تأسيس جديد", icon: FilePlus2 },
   { href: "/assemblies", label: "الجمعيات والمستندات", icon: FileText },
   { href: "/billing", label: "الاشتراك (إنستاباي/ميزة/كاش)", icon: CreditCard },
   { href: "/admin/payments", label: "مراجعة التحويلات (أدمن)", icon: Landmark },
