@@ -15,6 +15,69 @@ type DatabaseError = {
   code?: string;
 };
 
+const DEFAULT_SUBSCRIPTION_PLANS = [
+  {
+    id: "trial",
+    name_ar: "الباقة التجريبية (7 أيام)",
+    price_egp_monthly: 0,
+    price_egp_yearly: 0,
+    max_companies_per_month: 2,
+    max_users: 1,
+    ocr_enabled: true,
+    features: [
+      "توليد حتى شركتين",
+      "كافة الأشكال القانونية الـ 7",
+      "فحص قانوني شامل (تعديلات 2026)",
+      "قراءة مستندات بـ Local AI",
+    ],
+  },
+  {
+    id: "basic",
+    name_ar: "الباقة الأساسية",
+    price_egp_monthly: 299,
+    price_egp_yearly: 2990,
+    max_companies_per_month: 10,
+    max_users: 2,
+    ocr_enabled: true,
+    features: [
+      "حتى 10 جمعيات/ملفات شهرياً",
+      "كافة النماذج الـ 7 + حزمة التأسيس",
+      "دفع عبر إنستاباي / فودافون كاش / ميزة",
+      "تشفير AES-256-GCM ومشاركة مؤقتة",
+    ],
+  },
+  {
+    id: "pro",
+    name_ar: "الباقة المتقدمة",
+    price_egp_monthly: 599,
+    price_egp_yearly: 5990,
+    max_companies_per_month: 30,
+    max_users: 5,
+    ocr_enabled: true,
+    features: [
+      "حتى 30 جمعية/ملف شهرياً",
+      "حتى 5 محامين وسكرتارية",
+      "Local AI OCR مفتوح بالكامل",
+      "سجل أمان كامل وتقارير امتثال",
+    ],
+  },
+  {
+    id: "enterprise",
+    name_ar: "باقة المكاتب الكبرى",
+    price_egp_monthly: 999,
+    price_egp_yearly: 9990,
+    max_companies_per_month: null,
+    max_users: 20,
+    ocr_enabled: true,
+    features: [
+      "ملفات وجمعيات غير محدودة",
+      "حتى 20 مستخدم بصلاحيات RBAC",
+      "دعم فني وأولوية قصوى",
+      "دعم استضافة Local AI خاصة",
+    ],
+  },
+];
+
 function logDatabaseError(stage: string, error: DatabaseError) {
   console.error(`[onboarding] ${stage} failed`, {
     message: error.message,
@@ -27,6 +90,35 @@ function explainDatabaseError(stage: string, error: DatabaseError) {
   const details = error.details ? ` — ${error.details}` : "";
   const code = error.code ? ` (${error.code})` : "";
   return `تعذر إكمال خطوة ${stage}: ${error.message}${details}${code}`;
+}
+
+async function ensureDefaultSubscriptionPlans(admin: AdminClient) {
+  const planIds = DEFAULT_SUBSCRIPTION_PLANS.map(({ id }) => id);
+  const { data: existingPlans, error: lookupError } = await admin
+    .from("subscription_plans")
+    .select("id")
+    .in("id", planIds);
+
+  if (lookupError) {
+    logDatabaseError("subscription_plans_lookup", lookupError);
+    return explainDatabaseError("التحقق من باقات الاشتراك", lookupError);
+  }
+
+  const existingPlanIds = new Set((existingPlans ?? []).map(({ id }: { id: string }) => id));
+  if (planIds.every((id) => existingPlanIds.has(id))) {
+    return null;
+  }
+
+  const { error: upsertError } = await admin
+    .from("subscription_plans")
+    .upsert(DEFAULT_SUBSCRIPTION_PLANS, { onConflict: "id" });
+
+  if (upsertError) {
+    logDatabaseError("subscription_plans_upsert", upsertError);
+    return explainDatabaseError("استعادة باقات الاشتراك الافتراضية", upsertError);
+  }
+
+  return null;
 }
 
 async function removeCreatedFirm(admin: AdminClient, firmId: string) {
@@ -54,23 +146,14 @@ async function ensureTrialSubscription(
     return null;
   }
 
-  const { data: trialPlan, error: planError } = await admin
-    .from("subscription_plans")
-    .select("id")
-    .eq("id", "trial")
-    .maybeSingle();
-
-  if (planError) {
-    logDatabaseError("trial_plan_lookup", planError);
-    return explainDatabaseError("التحقق من الباقة التجريبية", planError);
-  }
-  if (!trialPlan) {
-    return "تعذر إنشاء الاشتراك: لم يتم العثور على باقة trial في جدول subscription_plans. تحقق من تشغيل بيانات الباقات الأولية في schema.sql.";
+  const planSeedError = await ensureDefaultSubscriptionPlans(admin);
+  if (planSeedError) {
+    return planSeedError;
   }
 
   const { error: insertError } = await admin.from("subscriptions").insert({
     firm_id: firmId,
-    plan_id: trialPlan.id,
+    plan_id: "trial",
     status: "trialing",
   });
 
