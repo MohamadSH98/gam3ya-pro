@@ -1,11 +1,14 @@
+import { redirect } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { checkFirmAssemblyQuota } from "@/lib/billing/quota";
 import { BillingCheckout } from "@/components/BillingCheckout";
+import { ENABLE_BILLING_UI } from "@/lib/config/features";
 
 export default async function BillingPage() {
   const auth = await getAuthenticatedContext();
   if (!auth) return null;
+  if (!ENABLE_BILLING_UI && !auth.isAdmin) redirect("/");
 
   const [plansRes, txRes, quota] = await Promise.all([
     auth.supabase.from("subscription_plans").select("*").order("price_egp_monthly", { ascending: true }),

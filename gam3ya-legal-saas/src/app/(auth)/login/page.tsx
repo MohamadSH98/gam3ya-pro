@@ -59,13 +59,13 @@ export default function LoginPage() {
         <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
           <span>مكتب جديد؟</span>
           <Link href="/register" className="font-bold text-amber-600 hover:underline">
-            إنشاء حساب مكتب (7 أيام مجاناً)
+            إنشاء حساب مكتب
           </Link>
         </div>
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>عزل بيانات RLS + تشفير AES-256-GCM + ذكاء اصطناعي محلي</span>
+          <span>سرية بيانات مكتبك ومستنداتك أولوية</span>
         </div>
       </div>
     </div>

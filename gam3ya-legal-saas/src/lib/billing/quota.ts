@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ENABLE_BILLING_UI } from "@/lib/config/features";
 
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -16,6 +17,19 @@ export async function checkFirmAssemblyQuota(
   supabase: SupabaseClient,
   firmId: string
 ): Promise<QuotaCheckResult> {
+  if (!ENABLE_BILLING_UI) {
+    return {
+      allowed: true,
+      planName: "غير محدود",
+      planId: null,
+      usedThisMonth: 0,
+      maxAllowed: null,
+      status: "active",
+      currentPeriodEnd: null,
+      remainingDays: 0,
+    };
+  }
+
   const { data: sub } = await supabase
     .from("subscriptions")
     .select("plan_id, status, current_period_end, plan:subscription_plans(name_ar, max_companies_per_month)")

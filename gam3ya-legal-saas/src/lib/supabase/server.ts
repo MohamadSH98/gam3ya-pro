@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { ENABLE_BILLING_UI } from "@/lib/config/features";
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -63,14 +64,16 @@ export async function getAuthenticatedContext() {
     return null;
   }
 
-  const { data: subscription } = await supabase
-    .from("subscriptions")
-    .select("id")
-    .eq("firm_id", profile.firm_id)
-    .maybeSingle();
+  if (ENABLE_BILLING_UI) {
+    const { data: subscription } = await supabase
+      .from("subscriptions")
+      .select("id")
+      .eq("firm_id", profile.firm_id)
+      .maybeSingle();
 
-  if (!subscription) {
-    return null;
+    if (!subscription) {
+      return null;
+    }
   }
 
   return { supabase, user, profile, isAdmin: Boolean(adminEntry && !adminLookupError) };

@@ -18,15 +18,18 @@ import {
   X,
 } from "lucide-react";
 import { logoutAction } from "@/app/(auth)/actions";
+import { ENABLE_BILLING_UI } from "@/lib/config/features";
 import { cn } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";
+
+const BILLING_NAV_ITEM = { href: "/billing", label: "الباقة والاشتراك", icon: CreditCard };
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
   { href: "/companies", label: "الشركات المسجلة", icon: Building2 },
   { href: "/incorporations", label: "تأسيس جديد", icon: FilePlus2 },
   { href: "/assemblies", label: "الجمعيات والمستندات", icon: FileText },
-  { href: "/billing", label: "الباقة والاشتراك", icon: CreditCard },
+  BILLING_NAV_ITEM,
   { href: "/settings", label: "ثوابت المكتب والتفويضات", icon: Settings },
 ];
 
@@ -44,19 +47,26 @@ export function Sidebar({ firmName, userName, role, isAdmin }: {
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const regularNavItems = ENABLE_BILLING_UI
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => item.href !== BILLING_NAV_ITEM.href);
+  const adminNavItems = isAdmin
+    ? [...(!ENABLE_BILLING_UI ? [BILLING_NAV_ITEM] : []), ...ADMIN_NAV_ITEMS]
+    : [];
+  const navItems = [...regularNavItems, ...adminNavItems];
 
   const navContent = (
     <>
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {[...NAV_ITEMS, ...(isAdmin ? ADMIN_NAV_ITEMS : [])].map((item, index) => {
+        {navItems.map((item, index) => {
           const Icon = item.icon;
-          const isAdminSection = isAdmin && index === NAV_ITEMS.length;
+          const isAdminSection = isAdmin && index === regularNavItems.length;
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
             <div key={item.href}>
               {isAdminSection && (
                 <p className="px-3.5 pt-4 pb-2 text-[10px] font-bold text-slate-500 border-t border-slate-800 mt-3">
-                  إدارة المنصة (أدمن)
+                  إدارة المنصة
                 </p>
               )}
               <Link

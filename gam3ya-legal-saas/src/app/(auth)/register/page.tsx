@@ -16,7 +16,7 @@ export default function RegisterPage() {
             <Scale className="w-6 h-6" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900">تسجيل مكتب محاماة جديد</h1>
-          <p className="text-xs text-slate-500">تبدأ تلقائياً بباقة تجريبية لمدة 7 أيام</p>
+          <p className="text-xs text-slate-500">مساحة عمل مخصصة لإدارة ملفات مكتب المحاماة وتأسيس الشركات</p>
         </div>
 
         {state?.error && (

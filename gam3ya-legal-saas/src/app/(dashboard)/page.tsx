@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Building2, FilePlus2, FileText, ShieldCheck } from "lucide-react";
 import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
-import { checkFirmAssemblyQuota } from "@/lib/billing/quota";
 import { OnboardingChecklist } from "@/components/ui/OnboardingChecklist";
 
 export default async function DashboardHomePage() {
@@ -13,9 +12,10 @@ export default async function DashboardHomePage() {
     redirect(user ? "/setup" : "/login");
   }
 
-  const [companiesCountRes, assembliesCountRes, recentLogsRes, quota, firmRes] = await Promise.all([
+  const [companiesCountRes, assembliesCountRes, incorporationsCountRes, recentLogsRes, firmRes] = await Promise.all([
     auth.supabase.from("companies").select("id", { count: "exact", head: true }),
     auth.supabase.from("assemblies").select("id", { count: "exact", head: true }),
+    auth.supabase.from("incorporations").select("id", { count: "exact", head: true }),
     auth.isAdmin
       ? auth.supabase
           .from("audit_logs")
@@ -23,7 +23,6 @@ export default async function DashboardHomePage() {
           .order("created_at", { ascending: false })
           .limit(8)
       : Promise.resolve({ data: null }),
-    checkFirmAssemblyQuota(auth.supabase, auth.profile.firm_id),
     auth.supabase.from("firms").select("fixed_data").eq("id", auth.profile.firm_id).single(),
   ]);
   const fixedData = firmRes.data?.fixed_data;
@@ -34,7 +33,7 @@ export default async function DashboardHomePage() {
     });
   const companyCount = companiesCountRes.count ?? 0;
   const assemblyCount = assembliesCountRes.count ?? 0;
-  const isLaunchPlan = quota.planId === "launch_free_3m";
+  const incorporationCount = incorporationsCountRes.count ?? 0;
 
   return (
     <div className="space-y-6">
@@ -77,21 +76,8 @@ export default async function DashboardHomePage() {
           <p className="text-3xl font-extrabold text-slate-900 mt-2 tabular-nums">{assemblyCount}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-xs font-bold text-slate-500">
-            {isLaunchPlan ? "باقة الإطلاق المجانية (3 أشهر)" : `الباقة الحالية (${quota.planName})`}
-          </p>
-          <p className="text-xl font-extrabold text-amber-600 mt-2">
-            {isLaunchPlan
-              ? quota.allowed ? "مفتوحة بلا حدود" : "انتهت فترة الإطلاق المجانية"
-              : quota.maxAllowed === null
-                ? `${quota.usedThisMonth} / غير محدود`
-                : `${quota.usedThisMonth} / ${quota.maxAllowed} جمعيات هذا الشهر`}
-          </p>
-          {isLaunchPlan && (
-            <p className="mt-1 text-xs font-semibold text-slate-500">
-              متبقي {quota.remainingDays.toLocaleString("ar-EG")} يومًا من فترة الإطلاق المجانية
-            </p>
-          )}
+          <p className="text-xs font-bold text-slate-500">ملفات التأسيس المسجلة</p>
+          <p className="text-3xl font-extrabold text-slate-900 mt-2 tabular-nums">{incorporationCount}</p>
         </div>
       </div>
 

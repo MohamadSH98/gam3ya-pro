@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createPaymobIntention } from "@/lib/payments/paymob";
+import { ENABLE_BILLING_UI } from "@/lib/config/features";
 
 const CheckoutSchema = z.object({
   plan_id: z.enum(["basic", "pro", "enterprise"]),
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
     const auth = await getAuthenticatedContext();
     if (!auth) {
       return NextResponse.json({ error: "غير مصرح. يرجى تسجيل الدخول أولاً." }, { status: 401 });
+    }
+    if (!ENABLE_BILLING_UI && !auth.isAdmin) {
+      return NextResponse.json({ error: "غير متاح." }, { status: 404 });
     }
 
     const rate = await checkRateLimit("auth", `checkout:${auth.profile.firm_id}`);
