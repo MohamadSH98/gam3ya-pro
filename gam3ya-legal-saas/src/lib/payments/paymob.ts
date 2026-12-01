@@ -67,7 +67,7 @@ export async function createPaymobIntention(params: PaymobIntentionParams): Prom
         {
           name: params.planName,
           amount: amountCents,
-          description: `اشتراك منصة جمعياتي برو — ${params.planName}`,
+          description: `اشتراك منصة قَيد — ${params.planName}`,
           quantity: 1,
         },
       ],

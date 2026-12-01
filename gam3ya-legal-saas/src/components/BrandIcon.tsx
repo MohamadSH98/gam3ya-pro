@@ -10,13 +10,14 @@ export function BrandIcon({ className }: BrandIconProps) {
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth="4"
+      strokeWidth="2.8"
       className={className}
       aria-hidden="true"
     >
-      <path d="M32 7 50 14v15c0 12-7 22-18 28-11-6-18-16-18-28V14L32 7Z" />
-      <path d="M32 18v27M22 24h20M23 24 17 35m6-11 6 11m12-11-6 11m6-11 6 11" />
-      <path d="M15 35c2 5 10 5 14 0m6 0c4 5 12 5 14 0M26 45h12" />
+      <circle cx="32" cy="32" r="25" />
+      <path d="M32 16v26M20 22h24M22 22l-5 10m5-10 5 10m10-10-5 10m5-10 5 10" />
+      <path d="M14.5 32c2 5 10 5 15 0m5 0c5 5 12 5 15 0M26 37h12M32 37v6" />
+      <path d="M28 42h8l-4 10zM32 44v4" />
     </svg>
   );
 }

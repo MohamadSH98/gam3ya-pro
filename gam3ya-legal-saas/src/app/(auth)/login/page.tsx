@@ -13,11 +13,16 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600">
-            <BrandIcon className="w-6 h-6" />
+          <div className="flex items-center justify-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-slate-950 border border-amber-500/40 flex items-center justify-center text-amber-400">
+              <BrandIcon className="w-7 h-7" />
+            </div>
+            <div className="text-start">
+              <p className="text-lg font-extrabold text-slate-900">قَيد</p>
+              <p className="text-xs text-slate-500">المنصة القانونية لمكاتب المحاماة</p>
+            </div>
           </div>
-          <h1 className="text-xl font-extrabold text-slate-900">تسجيل الدخول — جمعياتي برو</h1>
-          <p className="text-xs text-slate-500">منصة أتمتة الجمعيات العامة غير العادية لمكاتب المحاماة في مصر</p>
+          <h1 className="text-xl font-extrabold text-slate-900">تسجيل الدخول</h1>
         </div>
 
         {state?.error && (

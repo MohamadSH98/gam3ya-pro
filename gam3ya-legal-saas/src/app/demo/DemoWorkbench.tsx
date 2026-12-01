@@ -190,7 +190,7 @@ export function DemoWorkbench() {
             <div>
               <h1 className="text-base font-extrabold flex items-center gap-2">
                 <FlaskConical className="w-4 h-4 text-amber-400" />
-                <span>معمل التجربة الفورية — جمعياتي برو (بيانات وهمية 100%)</span>
+                <span>معمل التجربة الفورية — قَيد (بيانات وهمية 100%)</span>
               </h1>
               <p className="text-xs text-slate-400">أمثلة افتراضية بالكامل لتجربة الفحص القانوني وتوليد ملفات Word الأصلية (.docx + .zip)</p>
             </div>

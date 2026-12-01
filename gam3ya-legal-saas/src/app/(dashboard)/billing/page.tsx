@@ -56,7 +56,7 @@ export default async function BillingPage() {
         <BillingCheckout
           plans={(plansRes.data || []).filter((plan) => !["trial", "launch_free_3m"].includes(plan.id)) as any}
           instapayIpa={process.env.NEXT_PUBLIC_INSTAPAY_IPA || "yourname@instapay"}
-          instapayName={process.env.NEXT_PUBLIC_INSTAPAY_ACCOUNT_NAME || "منصة جمعياتي برو"}
+          instapayName={process.env.NEXT_PUBLIC_INSTAPAY_ACCOUNT_NAME || "منصة قَيد"}
           vodafoneNumber={process.env.NEXT_PUBLIC_VODAFONE_CASH_NUMBER || "01000000000"}
         />
       </section>
