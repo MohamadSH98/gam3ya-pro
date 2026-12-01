@@ -102,6 +102,10 @@ describe("Egyptian Corporate Legal Engine (All 7 Legal Forms + Nov 2026 Amendmen
       new_share_count: 1500,
       new_share_value: 100,
     };
+    input.new_partners = [
+      { ...input.new_partners[0], shares: 1050 },
+      { ...input.new_partners[1], shares: 450 },
+    ];
     input.voting_summary.approval_shares_percentage = 70;
 
     const report = validateAssemblyCompliance(input);

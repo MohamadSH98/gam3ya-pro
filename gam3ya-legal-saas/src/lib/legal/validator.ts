@@ -37,7 +37,9 @@ export function validateAssemblyCompliance(
   const holidayMap = new Map(holidays.map((h) => [h.date, h.name_ar]));
 
   const { company, amendments, old_partners, new_partners, voting_summary } = input;
-  const activePartners = amendments.modify_shares || amendments.modify_management ? new_partners : old_partners;
+  const activePartners = amendments.modify_shares || amendments.modify_management || amendments.capital_increase
+    ? new_partners
+    : old_partners;
   const partnersWithShares = activePartners.filter((p) => p.shares > 0);
   const ctype = company.company_type;
 
@@ -57,6 +59,15 @@ export function validateAssemblyCompliance(
         level: "error",
         title: "عدم تطابق قيمة رأس المال مع عدد الحصص/الأسهم",
         message: "يجب أن يساوي رأس المال الجديد حاصل ضرب عدد الحصص/الأسهم في القيمة الاسمية للحصة/السهم.",
+      });
+    }
+    const newPartnersShareCount = new_partners.reduce((sum, partner) => sum + partner.shares, 0);
+    if (newPartnersShareCount !== new_share_count) {
+      issues.push({
+        code: "CAP_TABLE_SHARE_COUNT_MISMATCH",
+        level: "error",
+        title: "توزيع رأس المال الجديد غير مكتمل",
+        message: `مجموع الحصص/الأسهم الموزعة (${newPartnersShareCount}) لا يساوي الإجمالي الجديد (${new_share_count}).`,
       });
     }
   }
@@ -500,7 +511,8 @@ export function validateAssemblyCompliance(
     });
   }
 
-  const requiresBeneficialOwnershipUpdate = amendments.modify_shares || amendments.modify_management || ctype === "sole_to_corp";
+  const requiresBeneficialOwnershipUpdate = amendments.modify_shares || amendments.modify_management ||
+    Boolean(amendments.capital_increase) || ctype === "sole_to_corp";
   if (requiresBeneficialOwnershipUpdate) {
     issues.push({
       code: "BENEFICIAL_OWNERSHIP_UPDATE",

@@ -54,6 +54,23 @@ const GenerateAssemblySchema = z.object({
     has_in_kind_shares: z.boolean().optional(),
   }),
   new_partners: z.array(z.any()).optional(),
+  custom_transfers: z.array(z.object({
+    seller_name: z.string(),
+    seller_nationality: z.string(),
+    seller_id_number: z.string(),
+    seller_type: z.enum(["natural", "legal"]),
+    seller_legal_rep: z.string().optional(),
+    buyer_name: z.string(),
+    buyer_nationality: z.string(),
+    buyer_id_number: z.string(),
+    buyer_address: z.string(),
+    buyer_type: z.enum(["natural", "legal"]),
+    buyer_legal_rep: z.string().optional(),
+    shares: z.number().int().positive(),
+    nominal_value: z.number().nonnegative(),
+    actual_price: z.number().nonnegative(),
+    is_to_third_party: z.boolean(),
+  })).optional(),
   attending_partner_ids: z.array(z.string().uuid()).optional(),
   approving_partner_ids: z.array(z.string()).optional(),
   attending_shares_percentage: z.number().min(0).max(100).default(100),
@@ -79,7 +96,7 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
   const [companyRes, partnersRes, firmRes, holidaysRes, chambersRes] = await Promise.all([
     auth.supabase.from("companies").select("*").eq("id", d.company_id).single(),
     auth.supabase.from("partners").select("*").eq("company_id", d.company_id).eq("is_current", true),
-    auth.supabase.from("firms").select("fixed_data").eq("id", auth.profile.firm_id).single(),
+    auth.supabase.from("firms").select("fixed_data, name, address").eq("id", auth.profile.firm_id).single(),
     auth.supabase.from("egypt_holidays").select("holiday_date, name_ar"),
     auth.supabase.from("industrial_chambers").select("chamber_name_ar, keywords"),
   ]);
@@ -94,13 +111,15 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
     return { error: "رئيس الاجتماع غير تابع للشركة المختارة." };
   }
   const newPartners = (
-    (d.amendments.modify_shares || d.amendments.modify_management) && d.new_partners?.length
+    (d.amendments.modify_shares || d.amendments.modify_management || d.amendments.capital_increase) && d.new_partners?.length
       ? d.new_partners
       : oldPartners
   ) as PartnerRecord[];
   const storedFirmFixedData = (firmRes.data?.fixed_data || {}) as FirmFixedData;
   const firmFixedData: FirmFixedData = {
     ...storedFirmFixedData,
+    firm_name: firmRes.data?.name || "",
+    firm_address: firmRes.data?.address || "",
     secretary: d.assembly_roles?.secretary !== undefined ? d.assembly_roles.secretary.trim() : storedFirmFixedData.secretary,
     teller1: d.assembly_roles?.teller1 !== undefined ? d.assembly_roles.teller1.trim() : storedFirmFixedData.teller1,
     teller2: d.assembly_roles?.teller2 !== undefined ? d.assembly_roles.teller2.trim() : storedFirmFixedData.teller2,
@@ -156,6 +175,7 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
     amendments: d.amendments,
     old_partners: oldPartners,
     new_partners: newPartners,
+    custom_transfers: d.custom_transfers,
     attending_partners: attendingPartners,
     calling_manager_id: d.calling_manager_id,
     voting_summary: {

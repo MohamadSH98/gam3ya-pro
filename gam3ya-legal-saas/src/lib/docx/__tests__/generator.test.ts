@@ -105,6 +105,7 @@ describe("generateAssemblyDocumentsBundle", () => {
           new_share_value: 1000,
         },
       },
+      new_partners: [{ ...partner, shares: 150, percentage: 100 }],
     }, report);
     const minutes = result.files.find((file) => file.docType === "minutes");
     const checklist = result.files.find((file) => file.docType === "gafi_checklist");
@@ -115,6 +116,9 @@ describe("generateAssemblyDocumentsBundle", () => {
 
     expect(minutesXml).toContain("فقط وقدره مائة ألف جنيه مصري لا غير");
     expect(minutesXml).toContain("فقط وقدره مائة حصة لا غير");
+    expect(minutesXml).toContain("توزيع الحصص قبل التعديل");
+    expect(minutesXml).toContain("توزيع الحصص بعد التعديل");
+    expect(minutesXml).toContain("100.00%");
     expect(checklistXml).toContain("أصل السجل التجاري الحديث");
     expect(checklistXml).toContain("شهادة بنكية بقيمة الزيادة");
   });
@@ -145,5 +149,91 @@ describe("generateAssemblyDocumentsBundle", () => {
 
     expect(minutesXml).toContain("انعقاد الجمعية بحضور كامل رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة");
     expect(result.files.some((file) => file.docType === "invitation_receipt")).toBe(false);
+  });
+
+  it("adds the named GAFI submission documents for newly appointed and foreign individuals", async () => {
+    const newManager = {
+      ...partner,
+      id: "partner-new-manager",
+      full_name: "سارة أحمد",
+      gender: "female" as const,
+      nationality: "سعودية",
+      id_type: "passport" as const,
+      id_number: "P1234567",
+      is_manager: true,
+      authority_type: "joint" as const,
+    };
+    const foreignPartner = {
+      ...partner,
+      id: "partner-foreign",
+      full_name: "جون سميث",
+      gender: "male" as const,
+      nationality: "بريطاني",
+      id_type: "passport" as const,
+      id_number: "GB12345",
+      birth_date: "1980-05-04",
+      is_foreign: true,
+      is_manager: false,
+      shares: 25,
+    };
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      old_partners: [partner],
+      new_partners: [partner, newManager, foreignPartner],
+      attending_partners: [partner],
+      amendments: {
+        ...assembly.amendments,
+        capital_modification: true,
+        capital_increase: {
+          new_capital: 150_000,
+          new_share_count: 150,
+          new_share_value: 1000,
+        },
+      },
+    }, report);
+    const appointment = result.files.find((file) => file.docType === "manager_acceptance_declaration");
+    const authorization = result.files.find((file) => file.docType === "accuracy_and_firm_authorization");
+    const foreignSheet = result.files.find((file) => file.docType === "foreign_security_clearance_data");
+    const checklist = result.files.find((file) => file.docType === "gafi_window_checklist_printable");
+    const zip = await JSZip.loadAsync(result.zipBuffer);
+    const appointmentXml = await JSZip.loadAsync(appointment!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+    const authorizationXml = await JSZip.loadAsync(authorization!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+    const foreignXml = await JSZip.loadAsync(foreignSheet!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+    const checklistXml = await JSZip.loadAsync(checklist!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+
+    expect(appointment?.fileName).toBe("04_اقرار_قبول_التعيين_سارة أحمد.docx");
+    expect(appointmentXml).toContain("السيدة");
+    expect(appointmentXml).toContain("سعودية الجنسية");
+    expect(appointmentXml).toContain("مجتمعين");
+    expect(appointmentXml).toContain("لم أشهر إفلاسي");
+    expect(authorization?.fileName).toBe("05_اقرار_صحة_البيانات_والتفويض.docx");
+    expect(authorizationXml).toContain("المسؤولية المدنية والجنائية");
+    expect(authorizationXml).toContain("الشهر العقاري");
+    expect(foreignSheet?.fileName).toBe("06_بيانات_الاستعلام_الامني_للاجانب.docx");
+    expect(foreignXml).toContain("جون سميث");
+    expect(foreignXml).toContain("GB12345");
+    expect(foreignXml).toContain("1980-05-04");
+    expect(foreignXml).toContain("صور ملونة واضحة");
+    expect(checklist?.fileName).toBe("07_قائمة_مستندات_الشباك_GAFI.docx");
+    expect(checklistXml).toContain("شهادة بنكية بقيمة الزيادة");
+    expect(zip.file(appointment!.fileName)).not.toBeNull();
+    expect(zip.file("05_اقرار_صحة_البيانات_والتفويض.docx")).not.toBeNull();
+  });
+
+  it("always includes the representative declaration and printable checklist without inapplicable conditional files", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      old_partners: [partner],
+      new_partners: [partner],
+    }, report);
+
+    expect(result.files.some((file) => file.fileName === "05_اقرار_صحة_البيانات_والتفويض.docx")).toBe(true);
+    expect(result.files.some((file) => file.fileName === "07_قائمة_مستندات_الشباك_GAFI.docx")).toBe(true);
+    expect(result.files.some((file) => file.docType === "manager_acceptance_declaration")).toBe(false);
+    expect(result.files.some((file) => file.docType === "foreign_security_clearance_data")).toBe(false);
   });
 });

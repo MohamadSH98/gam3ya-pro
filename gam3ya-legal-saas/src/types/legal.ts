@@ -64,6 +64,11 @@ export interface FirmFixedData {
   default_new_auditor: string;
   security_agent: string;
   bar_card_number?: string;
+  lawyer_names?: string;
+  lawyer_bar_card_numbers?: string;
+  lawyer_addresses?: string;
+  firm_name?: string;
+  firm_address?: string;
 }
 
 export interface PartnerRecord {

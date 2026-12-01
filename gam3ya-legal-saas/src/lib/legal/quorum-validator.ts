@@ -54,7 +54,9 @@ export function validateAssemblyQuorum(
   const attendees = input.attending_partners ?? (
     voting_summary.attending_shares_percentage >= 100 ? old_partners : []
   );
-  const activePartners = amendments.modify_shares || amendments.modify_management ? new_partners : old_partners;
+  const activePartners = amendments.modify_shares || amendments.modify_management || amendments.capital_increase
+    ? new_partners
+    : old_partners;
   const ownersWithShares = old_partners.filter((partner) => partner.shares > 0);
   const attendingOwners = attendees.filter((partner) => partner.shares > 0);
   const totalPartnerCount = ownersWithShares.length;

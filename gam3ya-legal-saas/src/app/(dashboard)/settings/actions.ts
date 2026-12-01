@@ -12,6 +12,9 @@ const FirmSettingsSchema = z.object({
   delegates: z.string().default(""),
   default_new_auditor: z.string().default(""),
   security_agent: z.string().default(""),
+  lawyer_names: z.string().default(""),
+  lawyer_bar_card_numbers: z.string().default(""),
+  lawyer_addresses: z.string().default(""),
 });
 
 export async function updateFirmConstantsAction(formData: FormData) {
@@ -27,6 +30,9 @@ export async function updateFirmConstantsAction(formData: FormData) {
     delegates: formData.get("delegates") || "",
     default_new_auditor: formData.get("default_new_auditor") || "",
     security_agent: formData.get("security_agent") || "",
+    lawyer_names: formData.get("lawyer_names") || "",
+    lawyer_bar_card_numbers: formData.get("lawyer_bar_card_numbers") || "",
+    lawyer_addresses: formData.get("lawyer_addresses") || "",
   });
 
   if (!parsed.success) return;

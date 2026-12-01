@@ -42,6 +42,8 @@ const values: AssemblyPresetValues = {
   managerName: "مدير جديد",
   managerGender: "male",
   managerNationalId: "456",
+  managerNationality: "مصري",
+  managerIdType: "national_id",
   signingAuthority: "sole",
   newCapital: "150000",
   newShareCount: "1500",
@@ -49,6 +51,7 @@ const values: AssemblyPresetValues = {
   buyerName: "شريك جديد",
   buyerId: "789",
   buyerNationality: "مصري",
+  buyerGender: "male",
   transferredShares: "100",
 };
 
@@ -91,6 +94,17 @@ describe("buildAssemblyResolutionText", () => {
 
     expect(text).toContain("عزل السيدة/ مدير جديد");
     expect(text).toContain("إنهاء صفتها وصلاحياتها الإدارية");
+  });
+
+  it("uses the Egyptian ID gender even when the saved gender differs", () => {
+    const text = buildAssemblyResolutionText(
+      company,
+      ["management"],
+      { ...values, managerGender: "male", managerNationalId: "30201010100021" },
+      "مكتب المحاماة"
+    );
+
+    expect(text).toContain("تعيين السيدة/");
   });
 
   it("adapts the preview heading and automatic waiver wording to the legal form", () => {

@@ -7,6 +7,17 @@ import { computeShareTransfers } from "@/lib/legal/transfers";
 import { getGafiChecklistItems } from "@/lib/legal/gafi-checklist";
 import { getRequiredInvitationNoticeDays } from "@/lib/legal/quorum-validator";
 import { tafqeetEGP, tafqeetShares } from "@/lib/legal/tafqeet";
+import { parseEgyptianNationalId } from "@/lib/legal/arabic-grammar";
+import {
+  getGafiSupplementalFiles,
+} from "@/lib/legal/gafi-submission-pack";
+import {
+  buildCapTableRows,
+  calculateCapitalIncreaseCapTable,
+  calculateShareTransferCapTable,
+  type CapTableRow,
+} from "@/lib/legal/cap-table";
+import { getLegalFormTerminology } from "@/lib/legal/terminology";
 import { GafiChecklist } from "@/components/GafiChecklist";
 import {
   ASSEMBLY_PRESETS,
@@ -20,6 +31,16 @@ import { formatEGP, isForeignNationality } from "@/lib/utils";
 
 interface CompanyWithPartners extends CompanyRecord {
   partners: Array<PartnerRecord & { is_current?: boolean }>;
+}
+
+function getPartnerGender(
+  gender: PartnerRecord["gender"],
+  idNumber?: string,
+  nationality?: string,
+  idType?: PartnerRecord["id_type"],
+): PartnerRecord["gender"] {
+  if (idType === "passport" || (nationality && isForeignNationality(nationality))) return gender;
+  return parseEgyptianNationalId(idNumber || "")?.gender || gender;
 }
 
 function getTodayDate() {
@@ -69,13 +90,48 @@ function getDefaultMeetingRoles(partners: PartnerRecord[], firmFixedData: FirmFi
   };
 }
 
+function CapTablePreview({ title, rows }: { title: string; rows: CapTableRow[] }) {
+  const totalShares = rows.reduce((sum, row) => sum + row.shares, 0);
+  const totalCapital = rows.reduce((sum, row) => sum + row.capital, 0);
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-1 text-xs font-extrabold text-slate-800">{title}</p>
+      <table className="w-full min-w-[420px] text-right text-[11px]">
+        <thead className="bg-slate-100 text-slate-600">
+          <tr><th className="p-2">الاسم</th><th className="p-2">عدد الحصص/الأسهم</th><th className="p-2">القيمة (ج.م)</th><th className="p-2">النسبة</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className="border-t border-slate-100">
+              <td className="p-2">{row.name || "—"}</td>
+              <td className="p-2">{formatEGP(row.shares)}</td>
+              <td className="p-2">{formatEGP(row.capital)}</td>
+              <td className="p-2">{row.percentage.toFixed(2)}%</td>
+            </tr>
+          ))}
+          <tr className="border-t border-slate-300 font-extrabold">
+            <td className="p-2">الإجمالي</td>
+            <td className="p-2">{formatEGP(totalShares)}</td>
+            <td className="p-2">{formatEGP(totalCapital)}</td>
+            <td className="p-2">{rows.length ? "100.00%" : "0.00%"}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function buildManagementPartners(
   partners: PartnerRecord[],
-  values: Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "signingAuthority">,
+  values: Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "managerNationality" | "managerIdType" | "signingAuthority">,
   companyId: string
 ): PartnerRecord[] {
   const name = values.managerName.trim();
   const idNumber = values.managerNationalId.trim();
+  const parsedId = values.managerIdType === "national_id" && !isForeignNationality(values.managerNationality)
+    ? parseEgyptianNationalId(idNumber)
+    : null;
+  const gender = parsedId?.gender || values.managerGender;
   let index = name ? partners.findIndex((partner) => partner.full_name.trim() === name) : -1;
   if (index < 0 && idNumber) index = partners.findIndex((partner) => partner.id_number === idNumber);
   const authorityType: PartnerRecord["authority_type"] = values.signingAuthority === "joint" ? "joint" : "sole";
@@ -100,7 +156,10 @@ function buildManagementPartners(
     return {
       ...partner,
       full_name: name || partner.full_name,
-      gender: values.managerGender,
+      gender,
+      nationality: values.managerNationality,
+      is_foreign: isForeignNationality(values.managerNationality),
+      id_type: values.managerIdType,
       id_number: idNumber || partner.id_number,
       is_manager: true,
       has_full_authority: authorityType === "sole",
@@ -116,10 +175,10 @@ function buildManagementPartners(
         partner_type: "natural",
         partner_role_type: "partner",
         full_name: name,
-        gender: values.managerGender,
-        nationality: "مصري",
-        is_foreign: false,
-        id_type: "national_id",
+        gender,
+        nationality: values.managerNationality,
+        is_foreign: isForeignNationality(values.managerNationality),
+        id_type: values.managerIdType,
         id_number: idNumber,
         shares: 0,
         percentage: 0,
@@ -138,7 +197,7 @@ function buildManagementPartners(
 
 function buildTransferPartners(
   partners: PartnerRecord[],
-  values: Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "transferredShares">,
+  values: Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "buyerGender" | "transferredShares">,
   companyId: string
 ) {
   const seller = partners.find((partner) => partner.id === values.transferSellerId);
@@ -154,22 +213,26 @@ function buildTransferPartners(
   const next = partners.map((partner) =>
     partner.id === seller.id ? { ...partner, shares: partner.shares - shares } : { ...partner }
   );
-  const buyer = next.find((partner) => partner.id_number === buyerId);
+  const updatedSeller = next.find((partner) => partner.id === seller.id);
+  const retained = next.filter((partner) => partner.id !== seller.id || updatedSeller?.shares !== 0);
+  const buyer = retained.find((partner) => partner.id_number === buyerId);
   if (buyer) {
     buyer.full_name = buyerName;
+    buyer.gender = values.buyerGender;
     buyer.nationality = buyerNationality;
     buyer.is_foreign = isForeignNationality(buyerNationality);
+    buyer.id_type = buyer.is_foreign ? "passport" : "national_id";
     buyer.shares += shares;
   } else {
-    next.push({
+    retained.push({
       id: `preset-buyer-${companyId}`,
       partner_type: "natural",
       partner_role_type: "partner",
       full_name: buyerName,
-      gender: "male",
+      gender: values.buyerGender,
       nationality: buyerNationality,
       is_foreign: isForeignNationality(buyerNationality),
-      id_type: "national_id",
+      id_type: isForeignNationality(buyerNationality) ? "passport" : "national_id",
       id_number: buyerId,
       shares,
       percentage: 0,
@@ -179,11 +242,11 @@ function buildTransferPartners(
     });
   }
 
-  const totalShares = next.reduce((sum, partner) => sum + partner.shares, 0);
-  return next.map((partner) => ({
-    ...partner,
-    percentage: totalShares > 0 ? Math.round((partner.shares / totalShares) * 100000) / 1000 : 0,
-  }));
+  const percentages = new Map(buildCapTableRows(
+    retained.map((partner) => ({ id: partner.id, name: partner.full_name, shares: partner.shares })),
+    1,
+  ).map((row) => [row.id, row.percentage]));
+  return retained.map((partner) => ({ ...partner, percentage: percentages.get(partner.id) || 0 }));
 }
 
 export function AssemblyWizard({
@@ -242,8 +305,12 @@ export function AssemblyWizard({
   const [resolutionOverride, setResolutionOverride] = useState<string | null>(null);
   const [managementAction, setManagementAction] = useState<AssemblyPresetValues["managementAction"]>("appoint");
   const [managerName, setManagerName] = useState(initialChair?.full_name || "");
-  const [managerGender, setManagerGender] = useState<AssemblyPresetValues["managerGender"]>(initialChair?.gender || "male");
+  const [managerGender, setManagerGender] = useState<AssemblyPresetValues["managerGender"]>(
+    getPartnerGender(initialChair?.gender || "male", initialChair?.id_number, initialChair?.nationality, initialChair?.id_type),
+  );
   const [managerNationalId, setManagerNationalId] = useState(initialChair?.id_number || "");
+  const [managerNationality, setManagerNationality] = useState(initialChair?.nationality || "مصري");
+  const [managerIdType, setManagerIdType] = useState<AssemblyPresetValues["managerIdType"]>(initialChair?.id_type || "national_id");
   const [signingAuthority, setSigningAuthority] = useState<AssemblyPresetValues["signingAuthority"]>("sole");
   const [newCapital, setNewCapital] = useState(String(initialCompany?.capital || ""));
   const [newShareCount, setNewShareCount] = useState(String(initialCompany?.total_shares || ""));
@@ -251,11 +318,20 @@ export function AssemblyWizard({
   const [buyerName, setBuyerName] = useState("");
   const [buyerId, setBuyerId] = useState("");
   const [buyerNationality, setBuyerNationality] = useState("مصري");
+  const [buyerGender, setBuyerGender] = useState<AssemblyPresetValues["buyerGender"]>("male");
   const [transferredShares, setTransferredShares] = useState("");
+  const [capitalAllocationMode, setCapitalAllocationMode] = useState<"proportional" | "custom">("proportional");
+  const [customCapitalAllocations, setCustomCapitalAllocations] = useState<Record<string, string>>({});
+  const [newCapitalPartnerName, setNewCapitalPartnerName] = useState("");
+  const [newCapitalPartnerId, setNewCapitalPartnerId] = useState("");
+  const [newCapitalPartnerNationality, setNewCapitalPartnerNationality] = useState("مصري");
+  const [newCapitalPartnerGender, setNewCapitalPartnerGender] = useState<"male" | "female">("male");
+  const [newCapitalPartnerShares, setNewCapitalPartnerShares] = useState("");
   const [newPartners, setNewPartners] = useState<PartnerRecord[]>(initialPartners);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedDocId, setGeneratedDocId] = useState<string | null>(null);
+  const [generatedSupplementalFileNames, setGeneratedSupplementalFileNames] = useState<string[] | null>(null);
 
   const selectedCompany = company;
   if (!selectedCompany) {
@@ -310,8 +386,10 @@ export function AssemblyWizard({
     setResolutionOverride(null);
     setManagementAction("appoint");
     setManagerName(chair?.full_name || "");
-    setManagerGender(chair?.gender || "male");
+    setManagerGender(getPartnerGender(chair?.gender || "male", chair?.id_number, chair?.nationality, chair?.id_type));
     setManagerNationalId(chair?.id_number || "");
+    setManagerNationality(chair?.nationality || "مصري");
+    setManagerIdType(chair?.id_type || "national_id");
     setSigningAuthority("sole");
     setNewCapital(String(found.capital || ""));
     setNewShareCount(String(found.total_shares || ""));
@@ -319,25 +397,37 @@ export function AssemblyWizard({
     setBuyerName("");
     setBuyerId("");
     setBuyerNationality("مصري");
+    setBuyerGender("male");
     setTransferredShares("");
+    setCapitalAllocationMode("proportional");
+    setCustomCapitalAllocations({});
+    setNewCapitalPartnerName("");
+    setNewCapitalPartnerId("");
+    setNewCapitalPartnerNationality("مصري");
+    setNewCapitalPartnerGender("male");
+    setNewCapitalPartnerShares("");
     setMeetingNumber(1);
     setGeneratedDocId(null);
+    setGeneratedSupplementalFileNames(null);
   }
 
   function syncPresetPartners(
     presetIds: AssemblyPresetId[],
-    managementValues: Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "signingAuthority"> = {
+    managementValues: Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "managerNationality" | "managerIdType" | "signingAuthority"> = {
       managementAction,
       managerName,
       managerGender,
       managerNationalId,
+      managerNationality,
+      managerIdType,
       signingAuthority,
     },
-    transferValues: Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "transferredShares"> = {
+    transferValues: Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "buyerGender" | "transferredShares"> = {
       transferSellerId,
       buyerName,
       buyerId,
       buyerNationality,
+      buyerGender,
       transferredShares,
     }
   ) {
@@ -376,13 +466,19 @@ export function AssemblyWizard({
   }
 
   function updateManagementValues(
-    patch: Partial<Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "signingAuthority">>
+    patch: Partial<Pick<AssemblyPresetValues, "managementAction" | "managerName" | "managerGender" | "managerNationalId" | "managerNationality" | "managerIdType" | "signingAuthority">>
   ) {
-    const values = { managementAction, managerName, managerGender, managerNationalId, signingAuthority, ...patch };
+    const values = { managementAction, managerName, managerGender, managerNationalId, managerNationality, managerIdType, signingAuthority, ...patch };
+    const parsedId = values.managerIdType === "national_id" && !isForeignNationality(values.managerNationality)
+      ? parseEgyptianNationalId(values.managerNationalId)
+      : null;
+    if (parsedId) values.managerGender = parsedId.gender;
     setManagementAction(values.managementAction);
     setManagerName(values.managerName);
     setManagerGender(values.managerGender);
     setManagerNationalId(values.managerNationalId);
+    setManagerNationality(values.managerNationality);
+    setManagerIdType(values.managerIdType);
     setSigningAuthority(values.signingAuthority);
     syncPresetPartners(selectedPresets, values);
     setModifyManagement(true);
@@ -390,20 +486,25 @@ export function AssemblyWizard({
   }
 
   function updateTransferValues(
-    patch: Partial<Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "transferredShares">>
+    patch: Partial<Pick<AssemblyPresetValues, "transferSellerId" | "buyerName" | "buyerId" | "buyerNationality" | "buyerGender" | "transferredShares">>
   ) {
-    const values = { transferSellerId, buyerName, buyerId, buyerNationality, transferredShares, ...patch };
+    const values = { transferSellerId, buyerName, buyerId, buyerNationality, buyerGender, transferredShares, ...patch };
+    const parsedId = !isForeignNationality(values.buyerNationality)
+      ? parseEgyptianNationalId(values.buyerId)
+      : null;
+    if (parsedId) values.buyerGender = parsedId.gender;
     setTransferSellerId(values.transferSellerId);
     setBuyerName(values.buyerName);
     setBuyerId(values.buyerId);
     setBuyerNationality(values.buyerNationality);
+    setBuyerGender(values.buyerGender);
     setTransferredShares(values.transferredShares);
     syncPresetPartners(selectedPresets, undefined, values);
     setModifyShares(true);
     setResolutionOverride(null);
   }
 
-  const effectiveNewPartners = modifyShares || modifyManagement ? newPartners : registeredPartners;
+  const baseEffectiveNewPartners = modifyShares || modifyManagement ? newPartners : registeredPartners;
   const computedTransfers = modifyShares ? computeShareTransfers(registeredPartners, newPartners, company.share_value) : [];
   const attendingPartners = registeredPartners.filter((partner) => attendingPartnerIds.includes(partner.id));
   const approvingPartners = attendingPartners.filter((partner) => approvingPartnerIds.includes(partner.id));
@@ -426,7 +527,105 @@ export function AssemblyWizard({
       : 0;
   const newCapitalValue = Number(newCapital);
   const newShareCountValue = Number(newShareCount);
-  const newShareValue = newShareCountValue > 0 ? newCapitalValue / newShareCountValue : 0;
+  const newShareValue = company.share_value;
+  const newCapitalPartner = newCapitalPartnerName.trim() && newCapitalPartnerId.trim() && Number(newCapitalPartnerShares) > 0
+    ? {
+        id: `capital-partner-${company.id}`,
+        name: newCapitalPartnerName.trim(),
+        shares: Number(newCapitalPartnerShares),
+      }
+    : undefined;
+  const capTableResult = selectedPresets.includes("capital_increase")
+    ? calculateCapitalIncreaseCapTable({
+        partners: baseEffectiveNewPartners.map((partner) => ({
+          id: partner.id,
+          name: partner.full_name,
+          shares: partner.shares,
+        })),
+        totalNewShares: newShareCountValue,
+        newCapital: newCapitalValue,
+        shareValue: company.share_value,
+        allocationMode: capitalAllocationMode,
+        allocations: capitalAllocationMode === "custom"
+          ? baseEffectiveNewPartners.map((partner) => ({
+              partnerId: partner.id,
+              shares: Number(customCapitalAllocations[partner.id] || 0),
+            }))
+          : undefined,
+        newPartners: capitalAllocationMode === "custom" && newCapitalPartner
+          ? [newCapitalPartner]
+          : undefined,
+      })
+    : selectedPresets.includes("share_transfer")
+      ? calculateShareTransferCapTable({
+          partners: registeredPartners.map((partner) => ({
+            id: partner.id,
+            name: partner.full_name,
+            shares: partner.shares,
+          })),
+          sellerId: transferSellerId,
+          buyerId: registeredPartners.find((partner) => partner.id_number === buyerId.trim())?.id,
+          buyerName,
+          transferredShares: Number(transferredShares),
+          shareValue: company.share_value,
+        })
+      : undefined;
+  const effectiveNewPartners = capTableResult && !capTableResult.error &&
+    selectedPresets.includes("capital_increase")
+    ? [
+        ...capTableResult.afterCapTable.map((row) => {
+          const partner = baseEffectiveNewPartners.find((item) => item.id === row.id) ||
+            registeredPartners.find((item) => item.id === row.id);
+          if (partner) return { ...partner, shares: row.shares, percentage: row.percentage };
+          return {
+            id: row.id,
+            partner_type: "natural" as const,
+            partner_role_type: "partner" as const,
+            full_name: row.name,
+            gender: getPartnerGender(newCapitalPartnerGender, newCapitalPartnerId, newCapitalPartnerNationality),
+            nationality: newCapitalPartnerNationality,
+            is_foreign: isForeignNationality(newCapitalPartnerNationality),
+            id_type: isForeignNationality(newCapitalPartnerNationality) ? "passport" as const : "national_id" as const,
+            id_number: newCapitalPartnerId,
+            shares: row.shares,
+            percentage: row.percentage,
+            is_manager: false,
+            has_full_authority: false,
+            authority_type: "sole" as const,
+          };
+        }),
+        ...baseEffectiveNewPartners.filter((partner) =>
+          partner.shares === 0 && !capTableResult.afterCapTable.some((row) => row.id === partner.id)
+        ),
+      ]
+    : baseEffectiveNewPartners;
+  const gafiSupplementalFiles = getGafiSupplementalFiles(
+    registeredPartners,
+    effectiveNewPartners,
+    activeCompany.company_type,
+  );
+  const displayedGafiSupplementalFiles = generatedSupplementalFileNames
+    ? generatedSupplementalFileNames.map((fileName) => ({ fileName, label: fileName }))
+    : gafiSupplementalFiles;
+  const hasDisplayedManagerAcceptance = displayedGafiSupplementalFiles.some((file) =>
+    file.fileName.startsWith("04_اقرار_قبول_التعيين_")
+  );
+  const hasDisplayedForeignSheet = displayedGafiSupplementalFiles.some((file) =>
+    file.fileName === "06_بيانات_الاستعلام_الامني_للاجانب.docx"
+  );
+  const minorNames = Array.from(new Set([
+    ...effectiveNewPartners
+      .filter((partner) => partner.partner_type === "natural" && partner.id_type !== "passport" &&
+        !partner.is_foreign && parseEgyptianNationalId(partner.id_number || "")?.isMinor)
+      .map((partner) => partner.full_name),
+    ...effectiveNewPartners
+      .filter((partner) => partner.partner_type === "legal" &&
+        !isForeignNationality(partner.legal_representative_nationality || "") &&
+        parseEgyptianNationalId(partner.legal_representative_id || "")?.isMinor)
+      .map((partner) => partner.legal_representative_name || partner.full_name),
+    ...(managerIdType === "national_id" && !isForeignNationality(managerNationality) &&
+      parseEgyptianNationalId(managerNationalId)?.isMinor && managerName.trim() ? [managerName.trim()] : []),
+  ]));
   const capitalIncrease = modifyCapital && newCapitalValue > 0 && newShareCountValue > 0
     ? {
         new_capital: newCapitalValue,
@@ -450,6 +649,13 @@ export function AssemblyWizard({
     managerName,
     managerGender,
     managerNationalId,
+    managerNationality,
+    managerIdType,
+    managerCount: effectiveNewPartners.filter((partner) => partner.is_manager).length,
+    allManagersFemale: effectiveNewPartners.filter((partner) => partner.is_manager).length > 0 &&
+      effectiveNewPartners.filter((partner) => partner.is_manager).every((partner) =>
+        getPartnerGender(partner.gender, partner.id_number, partner.nationality, partner.id_type) === "female"
+      ),
     signingAuthority,
     newCapital,
     newShareCount,
@@ -457,6 +663,7 @@ export function AssemblyWizard({
     buyerName,
     buyerId,
     buyerNationality,
+    buyerGender,
     transferredShares,
   };
   const generatedResolution = buildAssemblyResolutionText(
@@ -477,7 +684,7 @@ export function AssemblyWizard({
   if (selectedPresets.includes("purpose") && !newPurpose.trim()) presetInputErrors.push("أدخل الغرض أو النشاط الجديد.");
   if (selectedPresets.includes("name") && !newName.trim()) presetInputErrors.push("أدخل الاسم التجاري الجديد.");
   if (selectedPresets.includes("management")) {
-    if (!managerName.trim() || !managerNationalId.trim()) presetInputErrors.push("أدخل اسم المدير ورقم هويته.");
+    if (!managerName.trim()) presetInputErrors.push("أدخل اسم المدير.");
     if (managementAction === "remove" && !registeredPartners.some((partner) =>
       partner.full_name.trim() === managerName.trim() && partner.id_number === managerNationalId.trim()
     )) {
@@ -492,6 +699,7 @@ export function AssemblyWizard({
       !Number.isInteger(newShareCountValue) || newShareCountValue <= company.total_shares) {
       presetInputErrors.push("أدخل رأس مال وعدد حصص/أسهم جديدين أكبر من القيم الحالية.");
     }
+    if (capTableResult?.error) presetInputErrors.push(capTableResult.error);
   }
   if (selectedPresets.includes("share_transfer") &&
     !buildTransferPartners(registeredPartners, presetValues, company.id)) {
@@ -529,6 +737,7 @@ export function AssemblyWizard({
     old_partners: registeredPartners,
     new_partners: effectiveNewPartners,
     attending_partners: attendingPartners,
+    custom_transfers: modifyShares ? computedTransfers : undefined,
     voting_summary: {
       attending_partners_count: attendingPartners.length,
       total_partners_count: registeredPartners.length,
@@ -571,6 +780,7 @@ export function AssemblyWizard({
         capital_increase: capitalIncrease,
         resolution_text: resolutionText,
       },
+      custom_transfers: modifyShares ? computedTransfers : undefined,
       new_partners: effectiveNewPartners,
       attending_partner_ids: isOpc ? undefined : attendingPartnerIds,
       approving_partner_ids: isOpc ? undefined : approvingPartners.map((partner) => partner.id),
@@ -582,7 +792,10 @@ export function AssemblyWizard({
       setError(res.error);
       return;
     }
-    if (res.documentId) setGeneratedDocId(res.documentId);
+    if (res.documentId) {
+      setGeneratedDocId(res.documentId);
+      setGeneratedSupplementalFileNames(gafiSupplementalFiles.map((file) => file.fileName));
+    }
   }
 
   return (
@@ -678,7 +891,7 @@ export function AssemblyWizard({
                     )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {registeredPartners.map((partner) => (
+                    {baseEffectiveNewPartners.map((partner) => (
                       <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
                         <input
                           type="checkbox"
@@ -797,14 +1010,25 @@ export function AssemblyWizard({
               </label>
               <label className="text-xs font-bold text-slate-600">
                 الصيغة
-                <select value={managerGender} onChange={(e) => updateManagementValues({ managerGender: e.target.value as AssemblyPresetValues["managerGender"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                <select disabled={managerIdType === "national_id" && !isForeignNationality(managerNationality) && Boolean(parseEgyptianNationalId(managerNationalId))} value={managerGender} onChange={(e) => updateManagementValues({ managerGender: e.target.value as AssemblyPresetValues["managerGender"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100">
                   <option value="male">السيد</option>
                   <option value="female">السيدة</option>
                 </select>
               </label>
               <label className="text-xs font-bold text-slate-600">
-                الرقم القومي / رقم الهوية
+                الرقم القومي / رقم الهوية أو الجواز
                 <input value={managerNationalId} onChange={(e) => updateManagementValues({ managerNationalId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              </label>
+              <label className="text-xs font-bold text-slate-600">
+                الجنسية
+                <input value={managerNationality} onChange={(e) => updateManagementValues({ managerNationality: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              </label>
+              <label className="text-xs font-bold text-slate-600">
+                نوع الهوية
+                <select value={managerIdType} onChange={(e) => updateManagementValues({ managerIdType: e.target.value as AssemblyPresetValues["managerIdType"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                  <option value="national_id">رقم قومي</option>
+                  <option value="passport">جواز سفر</option>
+                </select>
               </label>
               <label className="text-xs font-bold text-slate-600">
                 حق التوقيع
@@ -814,6 +1038,13 @@ export function AssemblyWizard({
                 </select>
               </label>
             </div>
+          )}
+
+          {minorNames.length > 0 && (
+            <p role="alert" className="rounded-xl border border-amber-300 bg-amber-100 p-3 text-xs font-bold leading-relaxed text-amber-950">
+              تنبيه قانوني: السن أقل من 21 عاماً (قاصر) — يلزم إرفاق إذن محكمة الأسرة/الحسبية وتحديد بيانات الولي الطبيعي أو الوصي
+              <span className="mt-1 block font-medium">الأشخاص: {minorNames.join("، ")}</span>
+            </p>
           )}
 
           {selectedPresets.includes("purpose") && (
@@ -850,6 +1081,45 @@ export function AssemblyWizard({
                 <p>عدد الحصص / الأسهم الجديد: {formatEGP(newShareCountValue)} ({shareWords(newShareCountValue, company.company_type === "jsc" ? "سهم" : "حصة")})</p>
                 <p>قيمة الحصة / السهم الجديدة المحسوبة: {formatEGP(newShareValue)} ج.م ({amountWords(newShareValue)})</p>
               </div>
+              <label className="text-xs font-bold text-slate-600 sm:col-span-2">
+                طريقة توزيع رأس المال الجديد
+                <select
+                  value={capitalAllocationMode}
+                  onChange={(e) => { setCapitalAllocationMode(e.target.value as "proportional" | "custom"); setResolutionOverride(null); }}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="proportional">بنفس نسب الحصص الحالية</option>
+                  <option value="custom">توزيع مخصص (يشمل شريكاً جديداً)</option>
+                </select>
+              </label>
+              {capitalAllocationMode === "custom" && (
+                <div className="sm:col-span-2 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                  {registeredPartners.map((partner) => (
+                    <label key={partner.id} className="flex items-center justify-between gap-3 text-xs font-bold text-slate-700">
+                      <span>{partner.full_name} — التوزيع الجديد</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={customCapitalAllocations[partner.id] || ""}
+                        onChange={(e) => { setCustomCapitalAllocations({ ...customCapitalAllocations, [partner.id]: e.target.value }); setResolutionOverride(null); }}
+                        className="w-32 rounded-lg border border-slate-300 px-2 py-1.5"
+                      />
+                    </label>
+                  ))}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <input placeholder="اسم الشريك الجديد (اختياري)" value={newCapitalPartnerName} onChange={(e) => { setNewCapitalPartnerName(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                    <input placeholder="رقم الهوية / الجواز" value={newCapitalPartnerId} onChange={(e) => { setNewCapitalPartnerId(e.target.value); const parsed = !isForeignNationality(newCapitalPartnerNationality) ? parseEgyptianNationalId(e.target.value) : null; if (parsed) setNewCapitalPartnerGender(parsed.gender); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                    <input placeholder="الجنسية" value={newCapitalPartnerNationality} onChange={(e) => { setNewCapitalPartnerNationality(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                    <select disabled={!isForeignNationality(newCapitalPartnerNationality) && Boolean(parseEgyptianNationalId(newCapitalPartnerId))} value={newCapitalPartnerGender} onChange={(e) => { setNewCapitalPartnerGender(e.target.value as "male" | "female"); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100">
+                      <option value="male">ذكر</option><option value="female">أنثى</option>
+                    </select>
+                    <input type="number" min={0} placeholder="عدد الحصص/الأسهم" value={newCapitalPartnerShares} onChange={(e) => { setNewCapitalPartnerShares(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                  </div>
+                  {newCapitalPartnerName.trim() && (!newCapitalPartnerId.trim() || !Number(newCapitalPartnerShares)) && (
+                    <p className="text-xs font-bold text-rose-700">أكمل رقم الهوية/الجواز وعدد الحصص/الأسهم للشريك الجديد.</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -877,6 +1147,13 @@ export function AssemblyWizard({
                 الجنسية
                 <input value={buyerNationality} onChange={(e) => updateTransferValues({ buyerNationality: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
               </label>
+              <label className="text-xs font-bold text-slate-600 sm:col-span-2">
+                جنس المشتري / الشريك الجديد
+                <select disabled={!isForeignNationality(buyerNationality) && Boolean(parseEgyptianNationalId(buyerId))} value={buyerGender} onChange={(e) => updateTransferValues({ buyerGender: e.target.value as AssemblyPresetValues["buyerGender"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100">
+                  <option value="male">ذكر</option>
+                  <option value="female">أنثى</option>
+                </select>
+              </label>
               {computedTransfers.length > 0 && (
                 <div className="sm:col-span-2 rounded-lg bg-white p-2 text-xs text-slate-700">
                   {computedTransfers.map((transfer, index) => (
@@ -886,6 +1163,34 @@ export function AssemblyWizard({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {(selectedPresets.includes("capital_increase") || selectedPresets.includes("share_transfer")) && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <h3 className="mb-3 text-sm font-extrabold text-slate-900">جدول هيكل رأس المال قبل وبعد التعديل</h3>
+              {capTableResult?.error && <p role="alert" className="mb-2 text-xs font-bold text-rose-700">{capTableResult.error}</p>}
+              <div className="space-y-4">
+                <CapTablePreview
+                      title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} قبل التعديل`}
+                  rows={buildCapTableRows(registeredPartners.map((partner) => ({
+                    id: partner.id,
+                    name: partner.full_name,
+                    shares: partner.shares,
+                  })), company.share_value)}
+                />
+                {capTableResult && !capTableResult.error && (
+                  <CapTablePreview
+                    title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} بعد التعديل`}
+                    rows={capTableResult.afterCapTable}
+                  />
+                )}
+                {capTableResult?.exitedPartners.map((id) => (
+                  <p key={id} className="mt-2 text-xs font-extrabold text-amber-800">
+                    تخارج كلي: {registeredPartners.find((partner) => partner.id === id)?.full_name || id}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1008,6 +1313,40 @@ export function AssemblyWizard({
         </div>
 
         <GafiChecklist items={gafiChecklistItems} />
+
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-sky-950">ملفات حزمة GAFI الإضافية</h3>
+            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-800">
+              {generatedDocId ? "تم تضمينها في ZIP" : `سيتم تضمين ${displayedGafiSupplementalFiles.length} ملفاً`}
+            </span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-slate-700">
+            {displayedGafiSupplementalFiles.map((file) => (
+              <li key={file.fileName} className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span dir="auto">{file.fileName}</span>
+              </li>
+            ))}
+            {!hasDisplayedManagerAcceptance && (
+              <li className="flex items-start gap-2 text-slate-500">
+                <span className="mt-0.5 w-4 shrink-0 text-center">—</span>
+                <span>لا يوجد تعيين مدير/عضو مجلس إدارة جديد؛ لن يُدرج إقرار قبول تعيين.</span>
+              </li>
+            )}
+            {!hasDisplayedForeignSheet && (
+              <li className="flex items-start gap-2 text-slate-500">
+                <span className="mt-0.5 w-4 shrink-0 text-center">—</span>
+                <span>لا توجد جنسية غير مصرية؛ لن تُدرج ورقة بيانات الاستعلام الأمني.</span>
+              </li>
+            )}
+          </ul>
+          {generatedSupplementalFileNames && (
+            <p className="border-t border-sky-200 pt-2 text-[11px] font-bold text-sky-900">
+              أسماء الملفات المثبتة وقت التوليد: {generatedSupplementalFileNames.join("، ")}
+            </p>
+          )}
+        </div>
 
         {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
 

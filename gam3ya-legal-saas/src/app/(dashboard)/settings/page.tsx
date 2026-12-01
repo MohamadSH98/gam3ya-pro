@@ -9,7 +9,7 @@ export default async function SettingsPage() {
 
   const { data: firm } = await auth.supabase
     .from("firms")
-    .select("name, fixed_data")
+    .select("name, address, fixed_data")
     .eq("id", auth.profile.firm_id)
     .single();
 
@@ -40,6 +40,20 @@ export default async function SettingsPage() {
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">المفوضون أمام هيئة الاستثمار</label>
           <input name="delegates" defaultValue={fixed.delegates || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">أسماء المحامين المفوضين</label>
+          <textarea name="lawyer_names" defaultValue={fixed.lawyer_names || fixed.delegates || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">أرقام كارنيهات المحامين</label>
+            <textarea name="lawyer_bar_card_numbers" defaultValue={fixed.lawyer_bar_card_numbers || fixed.bar_card_number || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">عناوين المحامين</label>
+            <textarea name="lawyer_addresses" defaultValue={fixed.lawyer_addresses || firm?.address || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">مراقب الحسابات الافتراضي الجديد</label>
