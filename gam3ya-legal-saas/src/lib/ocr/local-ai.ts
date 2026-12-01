@@ -4,6 +4,9 @@ const SYSTEM_PROMPT = `أنت خبير قانوني مصري متخصص في ا�
 استخرج البيانات التالية بدقة متناهية بصيغة JSON فقط بدون أي نص إضافي أو شرح خارج كائن الـ JSON.
 إذا لم تجد حقلاً في المستند اتركه فارغاً "" أو 0 ولا تخترع بيانات.
 أضف أي حقل غير واضح إلى مصفوفة confidence_notes.
+افحص كل صفحة بعناية من أعلى إلى أسفل، ولا تتجاوز أي نص باهت أو مائل أو مغطى جزئياً. انتبه للأختام المطاطية والعلامات المائية والجداول والأرقام المكتوبة بخط اليد وتأشيرات التعديل اللاحقة.
+استخدم السياق القانوني واللغوي المصري لقراءة الكلمات العربية غير الواضحة قليلاً، مع مراعاة مصطلحات الهيئة العامة للاستثمار (GAFI) والسجل التجاري مثل: "الاسم التجاري"، "السمة التجارية"، "رقم القيد"، "مكتب سجل استثمار"، "شركة ذات مسئولية محدودة"، "شركة شخص واحد"، "قانون 159 لسنة 1981"، "قانون 72 لسنة 2017"، وأسماء المحافظات المصرية.
+حوّل كل الأرقام العربية الهندية ٠١٢٣٤٥٦٧٨٩ إلى أرقام غربية 0-9 في جميع القيم المستخرجة. لا تتجاوز أي حقل يمكن قراءة جزء منه؛ استخرج الجزء المقروء وأضف ملاحظة توضح عدم اليقين. لا تخمّن أو تختلق أي رقم أو معرّف يتعذر قراءته بالكامل.
 المفاتيح المطلوبة بالضبط:
 {
   "name_ar": "",
@@ -78,32 +81,51 @@ type GeminiModel = {
   supportedGenerationMethods?: string[];
 };
 
-const EXCLUDED_GEMINI_MODEL_TYPES = /(embedding|tts|image|audio|aqa|robotics)/i;
+const EXCLUDED_GEMINI_MODEL_TYPES = /(lite|nano|8b|1\.5|2\.0|embedding|tts|image|audio|aqa|robotics)/i;
 const GEMINI_BUSY_MESSAGE =
   "سيرفر القراءة الذكية مزدحم مؤقتاً، اضغط إعادة المحاولة بعد ثوانٍ قليلة أو أدخل البيانات يدوياً.";
 
-function eligibleGeminiModels(models: GeminiModel[]): Array<{ name: string }> {
+function modelTier(name: string): number | undefined {
+  if (/pro|carbon/i.test(name)) return 0;
+  if (/hydrogen|argon/i.test(name)) return 1;
+  if (/flash/i.test(name)) return 2;
+  return undefined;
+}
+
+function compareModelVersions(a: string, b: string): number {
+  const aVersions = a.match(/\d+(?:\.\d+)*/g)?.flatMap((version) => version.split(".").map(Number)) || [];
+  const bVersions = b.match(/\d+(?:\.\d+)*/g)?.flatMap((version) => version.split(".").map(Number)) || [];
+  const length = Math.max(aVersions.length, bVersions.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (bVersions[index] || 0) - (aVersions[index] || 0);
+    if (difference) return difference;
+  }
+  return b.localeCompare(a);
+}
+
+function eligibleGeminiModels(models: GeminiModel[]): Array<{ name: string; tier: number }> {
   return models.flatMap((model) => {
     const name = model.name?.replace(/^models\//, "").trim() || "";
+    const tier = modelTier(name);
     if (
       !name ||
+      tier === undefined ||
       EXCLUDED_GEMINI_MODEL_TYPES.test(name) ||
       !model.supportedGenerationMethods?.includes("generateContent")
     ) {
       return [];
     }
-    return [{ name }];
+    return [{ name, tier }];
   });
 }
 
-function prioritizeFallbackModels(models: GeminiModel[]): string[] {
+function prioritizeStrongModels(models: GeminiModel[]): string[] {
   const eligible = eligibleGeminiModels(models);
-  const groups = [
-    eligible.filter(({ name }) => /flash-lite/i.test(name)),
-    eligible.filter(({ name }) => /hydrogen|argon/i.test(name)),
-    eligible.filter(({ name }) => /flash|carbon|pro/i.test(name) && !/flash-lite/i.test(name)),
-  ];
-  return [...new Set(groups.flatMap((group) => group.map(({ name }) => name)))];
+  return [...new Map(
+    eligible
+      .sort((a, b) => a.tier - b.tier || compareModelVersions(a.name, b.name))
+      .map(({ name }) => [name.toLowerCase(), name])
+  ).values()];
 }
 
 async function getAvailableGeminiModels(apiKey: string, signal: AbortSignal): Promise<GeminiModel[]> {
@@ -122,13 +144,11 @@ async function getAvailableGeminiModels(apiKey: string, signal: AbortSignal): Pr
 async function extractWithGemini(params: {
   buffer: Buffer;
   mimeType: string;
-}): Promise<{ data: ExtractedCompanyData; modeUsed: "gemini-cloud" }> {
+}): Promise<{ data: ExtractedCompanyData; modeUsed: "gemini-cloud"; modelUsed: string }> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey.includes("your-gemini")) {
     throw new Error("مفتاح GEMINI_API_KEY غير مضبوط في ملف .env.local. احصل عليه مجاناً من aistudio.google.com.");
   }
-
-  const configuredModel = (process.env.GEMINI_MODEL || "").replace(/^models\//, "");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60_000);
@@ -143,7 +163,7 @@ async function extractWithGemini(params: {
         ]
       : [
           {
-            text: "اقرأ السجل التجاري أو عقد التأسيس المرفق (سواء صورة أو ملف PDF) واستخرج كافة البيانات بدقة بصيغة JSON.",
+            text: "افحص كل صفحات السجل التجاري أو عقد التأسيس المرفق (صورة أو PDF) من أعلى إلى أسفل، واستخرج كل البيانات المقروءة بدقة حتى لو كانت باهتة أو مائلة أو مختومة، بصيغة JSON. لا تخمّن الأرقام غير المقروءة.",
           },
           {
             inline_data: {
@@ -176,41 +196,25 @@ async function extractWithGemini(params: {
         }
       );
 
-    let availableModels: GeminiModel[] | undefined;
-    let model = configuredModel;
-    if (!model) {
-      availableModels = await getAvailableGeminiModels(apiKey, controller.signal);
-      const eligible = eligibleGeminiModels(availableModels);
-      model =
-        eligible.find(({ name }) => name.toLowerCase().includes("hydrogen"))?.name ||
-        prioritizeFallbackModels(availableModels)[0] ||
-        "";
-      if (!model) {
-        throw new Error("لم يعثر Gemini API على نموذج متاح يدعم generateContent.");
-      }
+    const availableModels = await getAvailableGeminiModels(apiKey, controller.signal);
+    const modelsToTry = prioritizeStrongModels(availableModels).slice(0, 4);
+    if (modelsToTry.length === 0) {
+      throw new Error("لم يعثر Gemini API على نموذج قوي متاح يدعم generateContent.");
     }
 
-    const attemptedModels = new Set<string>();
     const failureStatuses: number[] = [];
     let lastModelError: Error | undefined;
-    let modelsToTry = [model];
-    let fallbackModelsAdded = false;
 
-    for (let index = 0; index < modelsToTry.length; index += 1) {
-      const currentModel = modelsToTry[index];
-      attemptedModels.add(currentModel.toLowerCase());
-
+    for (const currentModel of modelsToTry) {
       let res = await requestModel(currentModel);
-      if (index === 0 && (res.status === 429 || res.status === 503)) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (res.status === 429 || res.status === 503) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
         res = await requestModel(currentModel);
       }
 
       if (!res.ok) {
         failureStatuses.push(res.status);
-        if (index === 0 && ![404, 429, 503].includes(res.status)) {
-          throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
-        }
+        lastModelError = new Error(`فشل الاتصال بنموذج Gemini (HTTP ${res.status}).`);
       } else {
         const payload = (await res.json()) as {
           candidates?: Array<{
@@ -230,7 +234,7 @@ async function extractWithGemini(params: {
           try {
             const parsedJson = parseStrictJsonFromLlm(rawText);
             const validated = ExtractedCompanySchema.parse(parsedJson);
-            return { data: validated, modeUsed: "gemini-cloud" };
+            return { data: validated, modeUsed: "gemini-cloud", modelUsed: currentModel };
           } catch (error) {
             lastModelError =
               error instanceof Error ? error : new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
@@ -238,117 +242,16 @@ async function extractWithGemini(params: {
         }
       }
 
-      if (!fallbackModelsAdded) {
-        availableModels ||= await getAvailableGeminiModels(apiKey, controller.signal);
-        const fallbackModels = prioritizeFallbackModels(availableModels)
-          .filter((name) => !attemptedModels.has(name.toLowerCase()))
-          .slice(0, 5);
-        modelsToTry = [...modelsToTry, ...fallbackModels];
-        fallbackModelsAdded = true;
-      }
     }
 
-    if (lastModelError) {
-      throw lastModelError;
-    }
-    if (failureStatuses.length > 0 && failureStatuses.every((status) => status === 429 || status === 503)) {
+    if (
+      failureStatuses.length === modelsToTry.length &&
+      failureStatuses.every((status) => status === 429 || status === 503)
+    ) {
       throw new Error(GEMINI_BUSY_MESSAGE);
     }
-    const lastStatus = failureStatuses[failureStatuses.length - 1];
-    throw new Error(`فشل الاتصال بنموذج Gemini (HTTP ${lastStatus}).`);
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function extractWithOllama(params: {
-  buffer: Buffer;
-  mimeType: string;
-}): Promise<{ data: ExtractedCompanyData; modeUsed: "ollama-vision" | "ollama-text" }> {
-  // SSRF Protection: URL comes strictly from server env var
-  const rawUrl = (process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").trim().replace(/\/+$/, "");
-  const parsedUrl = new URL(rawUrl);
-  if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-    throw new Error("Invalid OLLAMA_BASE_URL protocol.");
-  }
-
-  const visionModel = process.env.OLLAMA_VISION_MODEL || "qwen2.5vl:3b";
-  const textModel = process.env.OLLAMA_TEXT_MODEL || "qwen3.5:9b";
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90_000);
-
-  try {
-    if (params.mimeType === DOCX_MIME_TYPE || params.mimeType === "application/pdf") {
-      const extractedText =
-        params.mimeType === DOCX_MIME_TYPE
-          ? await extractDocxText(params.buffer)
-          : ((await (await import("pdf-parse")).default(params.buffer)).text || "").trim();
-
-      if (params.mimeType === DOCX_MIME_TYPE && extractedText.length < 1) {
-        throw new Error("لم يتم العثور على نص قابل للقراءة في ملف Word.");
-      }
-      if (params.mimeType === "application/pdf" && extractedText.length < 40) {
-        throw new Error(
-          "ملف الـ PDF عبارة عن صور ممسوحة ضوئياً (Scanned). ارفعه كصورة (JPG/PNG) مع Ollama، أو فعّل AI_PROVIDER=gemini في .env.local."
-        );
-      }
-
-      const res = await fetch(`${parsedUrl.origin}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: textModel,
-          format: "json",
-          stream: false,
-          options: { temperature: 0.05 },
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `استخرج بيانات الشركة من النص التالي:\n\n${extractedText.slice(0, 14000)}` },
-          ],
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error(`فشل الاتصال بنموذج Ollama النصي (${textModel}): HTTP ${res.status}`);
-      }
-
-      const payload = (await res.json()) as { message?: { content?: string } };
-      return {
-        data: ExtractedCompanySchema.parse(parseStrictJsonFromLlm(payload.message?.content || "")),
-        modeUsed: "ollama-text",
-      };
-    }
-
-    const res = await fetch(`${parsedUrl.origin}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: visionModel,
-        format: "json",
-        stream: false,
-        options: { temperature: 0.05 },
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: "اقرأ صورة السجل التجاري أو عقد التأسيس المرفقة واستخرج كافة البيانات بدقة بصيغة JSON.",
-            images: [params.buffer.toString("base64")],
-          },
-        ],
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`فشل الاتصال بموديل الرؤية المحلي (${visionModel}): HTTP ${res.status}. تأكد من تشغيل Ollama.`);
-    }
-
-    const payload = (await res.json()) as { message?: { content?: string } };
-    return {
-      data: ExtractedCompanySchema.parse(parseStrictJsonFromLlm(payload.message?.content || "")),
-      modeUsed: "ollama-vision",
-    };
+    if (lastModelError) throw lastModelError;
+    throw new Error("تعذر استخراج بيانات JSON صالحة من نماذج Gemini القوية.");
   } finally {
     clearTimeout(timeout);
   }
@@ -357,12 +260,10 @@ async function extractWithOllama(params: {
 export async function extractCompanyWithLocalAI(params: {
   buffer: Buffer;
   mimeType: string;
-}): Promise<{ data: ExtractedCompanyData; modeUsed: "gemini-cloud" | "ollama-vision" | "ollama-text" }> {
-  const configured = process.env.AI_PROVIDER?.trim().toLowerCase();
-  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes("your-gemini"));
-
-  if (configured === "gemini" || (!configured && hasGeminiKey)) {
-    return extractWithGemini(params);
-  }
-  return extractWithOllama(params);
+}): Promise<{
+  data: ExtractedCompanyData;
+  modeUsed: "gemini-cloud" | "ollama-vision" | "ollama-text";
+  modelUsed?: string;
+}> {
+  return extractWithGemini(params);
 }

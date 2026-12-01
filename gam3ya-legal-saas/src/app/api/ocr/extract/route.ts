@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const { data, modeUsed } = await extractCompanyWithLocalAI({
+    const { data, modeUsed, modelUsed } = await extractCompanyWithLocalAI({
       buffer,
       mimeType: isDocx ? DOCX_MIME_TYPE : isPdf ? "application/pdf" : file.type,
     });
@@ -69,10 +69,10 @@ export async function POST(request: Request) {
       userId: auth.user.id,
       action: "OCR_EXTRACTED",
       entityType: "company",
-      details: { file_name: file.name, mime_type: file.type, mode: modeUsed },
+      details: { file_name: file.name, mime_type: file.type, mode: modeUsed, model: modelUsed },
     });
 
-    return NextResponse.json({ data, modeUsed }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ data, modeUsed, modelUsed }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "تعذر قراءة المستند عبر الذكاء الاصطناعي المحلي.";
     return NextResponse.json({ error: message }, { status: 500 });

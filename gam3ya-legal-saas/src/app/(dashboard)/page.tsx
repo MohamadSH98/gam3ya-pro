@@ -31,7 +31,7 @@ export default async function DashboardHomePage() {
             className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold flex items-center gap-2"
           >
             <Building2 className="w-4 h-4 text-amber-600" />
-            <span>إضافة شركة (أو قراءة بـ Local AI)</span>
+            <span>إضافة شركة (أو قراءة عبر Gemini)</span>
           </Link>
           <Link
             href="/assemblies/new"

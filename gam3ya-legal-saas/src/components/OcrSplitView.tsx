@@ -5,9 +5,7 @@ import { Cpu, FileText, FileUp, Loader2, ShieldCheck, ZoomIn, ZoomOut } from "lu
 import type { ExtractedCompanyData } from "@/lib/ocr/schema";
 
 const MODE_LABELS: Record<string, string> = {
-  "gemini-cloud": "تمت القراءة عبر Gemini API السحابي",
-  "ollama-vision": "تمت القراءة محلياً عبر Ollama Vision (سرية تامة)",
-  "ollama-text": "تمت القراءة محلياً عبر Ollama Text (سرية تامة)",
+  "gemini-cloud": "تمت القراءة بنجاح عبر",
 };
 
 export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCompanyData) => void }) {
@@ -17,6 +15,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modeUsed, setModeUsed] = useState<string | null>(null);
+  const [modelUsed, setModelUsed] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
 
   useEffect(() => {
@@ -28,6 +27,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     setError(null);
     setNotes([]);
     setModeUsed(null);
+    setModelUsed(null);
     setLoading(true);
     try {
       const fd = new FormData();
@@ -38,6 +38,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         setError(json.error || "فشل استخراج البيانات من المستند.");
       } else {
         setModeUsed(json.modeUsed || null);
+        setModelUsed(json.modelUsed || null);
         setNotes(json.data.confidence_notes || []);
         onExtracted(json.data);
       }
@@ -69,7 +70,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         <div className="flex items-center gap-2">
           <Cpu className="w-5 h-5 text-amber-600" />
           <div>
-            <h2 className="text-sm font-bold text-slate-900">القراءة الذكية للمستندات (Gemini أونلاين / Ollama محلي)</h2>
+            <h2 className="text-sm font-bold text-slate-900">القراءة الذكية للمستندات عبر Gemini</h2>
             <p className="text-xs text-slate-500">ارفع صورة أو PDF أو Word للسجل التجاري أو عقد التأسيس لملء الحقول تلقائياً ومراجعتها</p>
           </div>
         </div>
@@ -88,7 +89,9 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
       {modeUsed && (
         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>{MODE_LABELS[modeUsed] || modeUsed} — يرجى مراجعة الحقول أدناه قبل الحفظ.</span>
+          <span>
+            {MODE_LABELS[modeUsed] || modeUsed}{modelUsed ? `: ${modelUsed}` : ""} — يرجى مراجعة الحقول أدناه قبل الحفظ.
+          </span>
         </div>
       )}
 
