@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { Scale, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
+import { BrandIcon } from "@/components/BrandIcon";
 import { loginAction } from "../actions";
 
 export default function LoginPage() {
@@ -13,7 +14,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 space-y-6">
         <div className="text-center space-y-2">
           <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600">
-            <Scale className="w-6 h-6" />
+            <BrandIcon className="w-6 h-6" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900">تسجيل الدخول — جمعياتي برو</h1>
           <p className="text-xs text-slate-500">منصة أتمتة الجمعيات العامة غير العادية لمكاتب المحاماة في مصر</p>
