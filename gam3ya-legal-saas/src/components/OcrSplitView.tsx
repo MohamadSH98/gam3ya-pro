@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cpu, FileText, FileUp, Loader2, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
+import { Cpu, FileText, Loader2, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 import type { ExtractedCompanyData } from "@/lib/ocr/schema";
+import { GuidedUploadZone } from "@/components/ui/GuidedUploadZone";
+import { OcrProgressStepper } from "@/components/ui/OcrProgressStepper";
 
 const MODE_LABELS: Record<string, string> = {
   "gemini-cloud": "تمت القراءة بنجاح عبر",
@@ -60,9 +62,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     }
   }
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handleFileSelected(file: File) {
     setPreviewFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     await extractFile(file);
@@ -85,17 +85,14 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
             <p className="text-xs text-slate-500">ارفع صورة أو PDF أو Word للسجل التجاري أو عقد التأسيس لملء الحقول تلقائياً ومراجعتها</p>
           </div>
         </div>
-        <label className="cursor-pointer px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2">
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4 text-amber-400" />}
-          <span>{loading ? "جاري القراءة والاستخراج..." : "رفع سجل تجاري / عقد تأسيس (صورة / PDF / Word)"}</span>
-          <input
-            type="file"
-            accept="image/*,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-        </label>
       </div>
+      <GuidedUploadZone
+        onFileSelected={handleFileSelected}
+        status={loading ? "processing" : error ? "error" : modeUsed ? "success" : "idle"}
+        fileName={previewFile?.name}
+        fileSize={previewFile?.size}
+      />
+      <OcrProgressStepper processing={loading} />
 
       {modeUsed && (
         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">

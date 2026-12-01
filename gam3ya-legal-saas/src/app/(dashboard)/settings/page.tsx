@@ -1,6 +1,7 @@
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { updateFirmConstantsAction } from "./actions";
 import { TotpSetupCard } from "@/components/TotpSetupCard";
+import { LegalHint } from "@/components/ui/LegalHint";
 import type { FirmFixedData } from "@/types/legal";
 
 export default async function SettingsPage() {
@@ -22,45 +23,50 @@ export default async function SettingsPage() {
         <p className="text-xs text-slate-500">تُدرج هذه الثوابت تلقائياً في المحاضر والتفويضات ونماذج الاستعلام الأمني (التعديل لصاحب المكتب فقط)</p>
       </div>
 
-      <form action={updateFirmConstantsAction} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+      <div role="note" className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+        <span className="mt-0.5 text-amber-700">✦</span>
+        <p>يُستخدم اسم المكتب وأسماء المحامين تلقائياً داخل تفويض استلام المحضر وإقرار صحة البيانات في كل جمعية. راجع البيانات قبل حفظها لضمان ظهورها بصورة صحيحة في المستندات.</p>
+      </div>
+
+      <form action={updateFirmConstantsAction} className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4">
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">أمين السر الافتراضي</label>
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">أمين السر الافتراضي <LegalHint>يُدرج الاسم تلقائياً ضمن بيانات انعقاد الجمعية، ويمكن تعديله لكل جمعية.</LegalHint></label>
           <input name="secretary" defaultValue={fixed.secretary || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الأول</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">فارز الأصوات الأول <LegalHint>يظهر ضمن أسماء القائمين على فرز الأصوات في مستندات الجمعية.</LegalHint></label>
             <input name="teller1" defaultValue={fixed.teller1 || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الثاني</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">فارز الأصوات الثاني <LegalHint>يظهر ضمن أسماء القائمين على فرز الأصوات في مستندات الجمعية.</LegalHint></label>
             <input name="teller2" defaultValue={fixed.teller2 || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">المفوضون أمام هيئة الاستثمار</label>
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">المفوضون أمام هيئة الاستثمار <LegalHint>تُستخدم الأسماء في التفويضات والمستندات التي تتطلب تحديد المفوض أمام الهيئة.</LegalHint></label>
           <input name="delegates" defaultValue={fixed.delegates || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">أسماء المحامين المفوضين</label>
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">أسماء المحامين المفوضين <LegalHint>تُطبع الأسماء تلقائياً داخل تفويض استلام المحضر وإقرار صحة البيانات في كل جمعية.</LegalHint></label>
           <textarea name="lawyer_names" defaultValue={fixed.lawyer_names || fixed.delegates || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">أرقام كارنيهات المحامين</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">أرقام كارنيهات المحامين <LegalHint>تُستخدم في بيانات المحامي داخل مستندات التفويض عند توفرها.</LegalHint></label>
             <textarea name="lawyer_bar_card_numbers" defaultValue={fixed.lawyer_bar_card_numbers || fixed.bar_card_number || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">عناوين المحامين</label>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">عناوين المحامين <LegalHint>تظهر بجوار بيانات المحامي في نماذج التفويض التي تتضمن العنوان.</LegalHint></label>
             <textarea name="lawyer_addresses" defaultValue={fixed.lawyer_addresses || firm?.address || ""} rows={2} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">مراقب الحسابات الافتراضي الجديد</label>
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">مراقب الحسابات الافتراضي الجديد <LegalHint>يُقترح تلقائياً عند اختيار تعديل مراقب الحسابات في الجمعية.</LegalHint></label>
           <input name="default_new_auditor" defaultValue={fixed.default_new_auditor || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">وكيل الاستعلام الأمني المعتمد</label>
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">وكيل الاستعلام الأمني المعتمد <LegalHint>يُدرج الاسم في المستندات التي تتطلب بيانات وكيل الاستعلام الأمني.</LegalHint></label>
           <input name="security_agent" defaultValue={fixed.security_agent || ""} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
 

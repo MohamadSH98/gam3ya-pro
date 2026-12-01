@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { formatDateDMY, formatEGP } from "@/lib/utils";
 import { DeleteCompanyButton } from "@/components/DeleteCompanyButton";
@@ -179,7 +179,16 @@ export default async function CompaniesPage() {
               ))}
               {(!companies || companies.length === 0) && (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-400">لم تقم بإضافة أي شركات بعد.</td>
+                  <td colSpan={5} className="p-8 sm:p-12">
+                    <div className="mx-auto flex max-w-md flex-col items-center text-center">
+                      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700"><Building2 className="h-7 w-7" /></span>
+                      <h2 className="mt-4 text-base font-extrabold text-slate-900">ابدأ بإضافة أول شركة لمكتبك</h2>
+                      <p className="mt-1 text-sm leading-6 text-slate-500">أضف بيانات الشركة يدوياً أو استخدم القراءة الذكية لاستخراجها من السجل التجاري.</p>
+                      <Link href="/companies/new" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-600">
+                        <Plus className="h-4 w-4" /> إضافة شركة جديدة
+                      </Link>
+                    </div>
+                  </td>
                 </tr>
               )}
             </tbody>

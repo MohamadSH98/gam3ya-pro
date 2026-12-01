@@ -48,7 +48,7 @@ export function Sidebar({ firmName, userName, role }: { firmName: string; userNa
               onClick={() => setOpen(false)}
               className={cn(
                 "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition",
-                active ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                active ? "bg-amber-600 text-white font-bold" : "text-slate-300 hover:bg-slate-800 hover:text-white"
               )}
             >
               <Icon className="w-4 h-4 shrink-0" />

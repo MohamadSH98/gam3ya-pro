@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, Plus } from "lucide-react";
+import { Download, FileText, Plus } from "lucide-react";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { formatDateDMY } from "@/lib/utils";
 import { ShareDocButton } from "@/components/ShareDocButton";
@@ -78,8 +78,9 @@ export default async function AssembliesPage() {
         </Link>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
           <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
             <tr>
               <th className="p-3 text-start">الشركة / الكيان</th>
@@ -137,11 +138,21 @@ export default async function AssembliesPage() {
             })}
             {(!assemblies || assemblies.length === 0) && (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-slate-400">لا توجد جمعيات مسجلة بعد.</td>
+                <td colSpan={4} className="p-8 sm:p-12">
+                  <div className="mx-auto flex max-w-md flex-col items-center text-center">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700"><FileText className="h-7 w-7" /></span>
+                    <h2 className="mt-4 text-base font-extrabold text-slate-900">جهّز أول ملف جمعية لمكتبك</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-500">اختر شركة مسجلة واتبع الخطوات لمراجعة النصاب والتعديلات قبل إنشاء حزمة المستندات.</p>
+                    <Link href="/assemblies/new" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-600">
+                      <Plus className="h-4 w-4" /> إنشاء جمعية جديدة
+                    </Link>
+                  </div>
+                </td>
               </tr>
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

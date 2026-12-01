@@ -1,7 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileArchive, LoaderCircle, Plus, ShieldCheck, Sparkles, Trash2, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  BadgeCheck,
+  Building2,
+  CheckCircle2,
+  CircleDollarSign,
+  Download,
+  FileArchive,
+  LoaderCircle,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
 import { validateAssemblyCompliance } from "@/lib/legal/validator";
 import { computeShareTransfers } from "@/lib/legal/transfers";
 import { getGafiChecklistItems } from "@/lib/legal/gafi-checklist";
@@ -32,6 +49,7 @@ import {
 import { generateAssemblyAction } from "@/app/(dashboard)/assemblies/actions";
 import { COMPANY_TYPE_LABELS, type CompanyRecord, type FirmFixedData, type PartnerRecord } from "@/types/legal";
 import { formatEGP, isForeignNationality } from "@/lib/utils";
+import { LegalHint } from "@/components/ui/LegalHint";
 
 interface CompanyWithPartners extends CompanyRecord {
   partners: Array<PartnerRecord & { is_current?: boolean }>;
@@ -930,6 +948,21 @@ export function AssemblyWizard({
         : attendingPct >= (meetingNumber === 1 ? 50 : 25)),
     },
   }, { approvingPartners });
+  const quorumTarget = activeCompany.company_type === "llc" ? 75 : meetingNumber === 1 ? 50 : 25;
+  const quorumIssue = liveReport.issues.find((issue) =>
+    issue.code === "LLC_ATTENDANCE_THRESHOLD_WARNING" || issue.code === "QUORUM_NOT_MET"
+  );
+  const quorumMet = !quorumIssue;
+  const activeAmendmentCount = [
+    modifyName || selectedPresets.includes("name"),
+    modifyPurpose || selectedPresets.includes("purpose"),
+    modifyAddress || selectedPresets.includes("headquarters"),
+    modifyShares || selectedPresets.includes("share_transfer"),
+    modifyManagement || selectedPresets.includes("management"),
+    modifyCapital || selectedPresets.includes("capital_increase"),
+    modifyAuditor,
+    hasInKindShares,
+  ].filter(Boolean).length;
 
   async function handleGenerate() {
     setError(null);
@@ -981,9 +1014,22 @@ export function AssemblyWizard({
   }
 
   return (
-    <div dir="rtl" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div dir="rtl">
+      <nav aria-label="مراحل إنشاء الجمعية" className="sticky top-14 z-20 mb-5 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm backdrop-blur lg:top-0">
+        {[
+          ["assembly-stage-1", "1. الشركة والأمر السريع"],
+          ["assembly-stage-2", "2. التعديلات"],
+          ["assembly-stage-3", "3. الانعقاد والنصاب"],
+          ["assembly-stage-4", "4. المعاينة والحزمة"],
+        ].map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="shrink-0 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-amber-50 hover:text-slate-900">
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div className="grid grid-cols-1 gap-6 pb-20 lg:grid-cols-12 lg:pb-0">
       <div className="lg:col-span-7 space-y-5">
-        <section className="rounded-2xl border border-violet-200 bg-gradient-to-l from-violet-50 to-white p-5 shadow-sm" aria-labelledby="quick-command-title">
+        <section id="assembly-stage-1" className="rounded-2xl border border-violet-200 bg-gradient-to-l from-violet-50 to-white p-5 shadow-sm" aria-labelledby="quick-command-title">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-violet-700" aria-hidden="true" />
             <h2 id="quick-command-title" className="text-sm font-extrabold text-slate-900">
@@ -1001,6 +1047,14 @@ export function AssemblyWizard({
             placeholder="مثال: زوّد رأس المال لنص مليون جنيه وغيّر المقر لمدينة نصر"
             className="mt-3 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
           />
+          <div className="mt-2 flex flex-wrap gap-2" aria-label="أمثلة للأمر السريع">
+            <button type="button" onClick={() => setQuickCommand("زوّد رأس المال إلى 500 ألف جنيه مع توزيع الزيادة حسب نسب الشركاء الحالية")} className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-bold text-violet-800 transition hover:bg-violet-100">
+              زيادة رأس المال
+            </button>
+            <button type="button" onClick={() => setQuickCommand("غيّر مقر الشركة إلى مدينة نصر - القاهرة")} className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-bold text-violet-800 transition hover:bg-violet-100">
+              تغيير المقر
+            </button>
+          </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
@@ -1023,14 +1077,22 @@ export function AssemblyWizard({
             </p>
           )}
         </section>
-        {isCommercialRegisterOver90Days(activeCompany.register_date) && (
+        {isCommercialRegisterOver90Days(activeCompany.register_date) ? (
           <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold leading-6 text-amber-900">
             {COMMERCIAL_REGISTER_WARNING}
           </div>
+        ) : activeCompany.register_date ? (
+          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
+            مستخرج السجل التجاري ضمن مدة 90 يوماً من تاريخ إصداره.
+          </div>
+        ) : (
+          <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+            تاريخ مستخرج السجل التجاري غير مسجل؛ حدّث بيانات الشركة للتحقق من مدة 90 يوماً.
+          </div>
         )}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div id="assembly-company" className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
           <h2 className="text-sm font-extrabold text-slate-900">
-            {isOpc ? "1. إعداد قرار مالك الشركة" : "1. اختيار الكيان والتواريخ والنصاب"}
+            {isOpc ? "المرحلة 1: اختيار الشركة والأمر السريع — قرار مالك الشركة" : "المرحلة 1: اختيار الشركة والأمر السريع"}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="md:col-span-2">
@@ -1042,6 +1104,12 @@ export function AssemblyWizard({
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <h3 className="text-xs font-extrabold text-slate-800">
+                {isOpc ? "المرحلة 3: تفاصيل قرار مالك الشركة" : "المرحلة 3: تفاصيل الانعقاد والحضور والنصاب"}
+              </h3>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-800">تعبئة تلقائية — قابل للتعديل</span>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">{isOpc ? "تاريخ القرار" : "تاريخ الانعقاد"}</label>
@@ -1098,7 +1166,7 @@ export function AssemblyWizard({
                   <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الثاني</label>
                   <input value={teller2} onChange={(e) => setTeller2(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                 </div>
-                <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div id="assembly-stage-3" className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-bold text-slate-700">الحضور: {attendingPct}% ({attendingPartners.length} من {registeredPartners.length})</p>
                     {registeredPartners.length > 0 && (
@@ -1117,6 +1185,25 @@ export function AssemblyWizard({
                       </button>
                     )}
                   </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-600">تعبئة تلقائية — قابل للتعديل</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                      quorumMet ? "bg-emerald-100 text-emerald-800" :
+                        quorumIssue?.level === "error" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"
+                    }`}>
+                      {quorumMet ? "النصاب مستوفى" : quorumIssue?.level === "error" ? "النصاب غير مستوفى" : "النصاب يحتاج مراجعة"}
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="نسبة الحضور مقارنة بالحد القانوني" aria-valuenow={Math.min(100, attendingPct)} aria-valuemin={0} aria-valuemax={100}>
+                    <div className={`h-full rounded-full transition-all duration-500 ${
+                      quorumMet ? "bg-emerald-500" : quorumIssue?.level === "error" ? "bg-rose-500" : "bg-amber-500"
+                    }`} style={{ width: `${Math.min(100, attendingPct)}%` }} />
+                  </div>
+                  <p className="text-[11px] leading-5 text-slate-500">
+                    {activeCompany.company_type === "llc"
+                      ? "النصاب يتطلب حضور أغلبية الشركاء عدداً، على أن يمثل الحضور 75% على الأقل من رأس المال."
+                      : `الحد القانوني للحضور: ${quorumTarget}% من الأسهم للاجتماع ${meetingNumber === 1 ? "الأول" : "الثاني"}.`}
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {baseEffectiveNewPartners.map((partner) => (
                       <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
@@ -1164,6 +1251,12 @@ export function AssemblyWizard({
                 </div>
               </>
             )}
+            {isOpc && (
+              <div id="assembly-stage-3" className="md:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900"><ShieldCheck className="h-4 w-4" /> وضع مالك واحد</div>
+                <p className="mt-1 text-xs leading-5 text-emerald-800">يُعدّ القرار باسم مالك الشركة؛ لا تنطبق قائمة حضور الجمعية أو نسبة النصاب الجماعي.</p>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-4 pt-1 text-xs font-bold text-slate-700">
@@ -1183,8 +1276,8 @@ export function AssemblyWizard({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-extrabold text-slate-900">2. التعديلات المطلوبة</h2>
+        <div id="assembly-stage-2" className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <h2 className="text-sm font-extrabold text-slate-900">المرحلة 2: التعديلات المطلوبة (إجراءات هيئة الاستثمار)</h2>
           <div className="space-y-3">
             <div>
               <h3 className="text-xs font-extrabold text-slate-800">إجراءات التعديل الجاهزة</h3>
@@ -1194,17 +1287,40 @@ export function AssemblyWizard({
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                 {availablePresets.map((preset) => {
                   const active = selectedPresets.includes(preset.id);
+                  const PresetIcon = {
+                    headquarters: Building2,
+                    management: Users,
+                    purpose: Target,
+                    name: BadgeCheck,
+                    capital_increase: CircleDollarSign,
+                    share_transfer: ArrowLeftRight,
+                  }[preset.id];
+                  const guidance = {
+                    headquarters: "تحقق من تطابق العنوان الجديد مع مستند مقر صالح ووروده بصياغة متسقة في قرار الجمعية وبيانات الشركة.",
+                    management: "راجع اسم المدير وبيانات هويته وقرار تعيينه أو عزله وصلاحيات التوقيع الواردة بالمستندات.",
+                    purpose: "راجع توافق النشاط المطلوب مع مستندات الشركة والأنشطة المقيدة أو التي تتطلب موافقات خاصة.",
+                    name: "راجع الاسم المقترح ومستندات الموافقة عليه وتطابقه مع التعديل المطلوب في عقد الشركة.",
+                    capital_increase: "طابق مقدار الزيادة وعدد الحصص أو الأسهم وتوزيعها، وأرفق مستندات الإيداع أو التغطية عند انطباقها.",
+                    share_transfer: "طابق بيانات المتنازل والمتنازل إليه وعدد الحصص ونسب الملكية مع مستندات التنازل.",
+                  }[preset.id];
                   return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => togglePreset(preset.id)}
-                      className={`min-h-16 rounded-xl border p-3 text-start transition-colors ${active ? "border-amber-400 bg-amber-50 text-amber-950" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
-                    >
-                      <span className="block text-xs font-extrabold">{preset.title}</span>
-                      <span className="mt-1 block text-[11px] font-medium opacity-70">{preset.article}</span>
-                    </button>
+                    <div key={preset.id} className="relative">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => togglePreset(preset.id)}
+                        className={`min-h-16 w-full rounded-xl border p-3 pe-10 text-start transition-colors ${active ? "border-amber-500 bg-amber-50 text-slate-950 ring-1 ring-amber-200" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                      >
+                        <span className="flex items-start gap-2">
+                          <PresetIcon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-amber-700" : "text-slate-500"}`} />
+                          <span>
+                            <span className="block text-xs font-extrabold">{preset.title}</span>
+                            <span className="mt-1 block text-[11px] font-medium opacity-70">{preset.article}</span>
+                          </span>
+                        </span>
+                      </button>
+                      <span className="absolute start-2 top-2"><LegalHint>{guidance}</LegalHint></span>
+                    </div>
                   );
                 })}
               </div>
@@ -1216,6 +1332,7 @@ export function AssemblyWizard({
           {selectedPresets.includes("headquarters") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
               <p className="text-xs font-bold text-slate-700">المركز الرئيسي الحالي: {company.address}</p>
+              <p className="text-[11px] leading-5 text-slate-500">ارفع عقد إيجار أو تمليك واضحاً يظهر العنوان المطلوب، بصيغة PDF أو صورة كاملة الصفحة.</p>
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
                 {attachmentScanTarget === "lease"
                   ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1240,6 +1357,7 @@ export function AssemblyWizard({
 
           {selectedPresets.includes("management") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <p className="sm:col-span-2 text-[11px] leading-5 text-slate-500">ارفع صورة واضحة لوجهي بطاقة الهوية أو صفحة بيانات جواز المدير؛ ستُستخدم البيانات للمراجعة فقط.</p>
               <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
                 {attachmentScanTarget === "manager"
                   ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1386,6 +1504,7 @@ export function AssemblyWizard({
 
           {selectedPresets.includes("share_transfer") && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <p className="sm:col-span-2 text-[11px] leading-5 text-slate-500">ارفع صورة واضحة لبطاقة الهوية أو صفحة بيانات جواز المتنازل إليه لإتمام مطابقة البيانات.</p>
               <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
                 {attachmentScanTarget === "buyer"
                   ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1441,34 +1560,6 @@ export function AssemblyWizard({
                   ))}
                 </div>
               )}
-            </div>
-          )}
-
-          {(selectedPresets.includes("capital_increase") || selectedPresets.includes("share_transfer")) && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3">
-              <h3 className="mb-3 text-sm font-extrabold text-slate-900">جدول هيكل رأس المال قبل وبعد التعديل</h3>
-              {capTableResult?.error && <p role="alert" className="mb-2 text-xs font-bold text-rose-700">{capTableResult.error}</p>}
-              <div className="space-y-4">
-                <CapTablePreview
-                      title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} قبل التعديل`}
-                  rows={buildCapTableRows(registeredPartners.map((partner) => ({
-                    id: partner.id,
-                    name: partner.full_name,
-                    shares: partner.shares,
-                  })), company.share_value)}
-                />
-                {capTableResult && !capTableResult.error && (
-                  <CapTablePreview
-                    title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} بعد التعديل`}
-                    rows={capTableResult.afterCapTable}
-                  />
-                )}
-                {capTableResult?.exitedPartners.map((id) => (
-                  <p key={id} className="mt-2 text-xs font-extrabold text-amber-800">
-                    تخارج كلي: {registeredPartners.find((partner) => partner.id === id)?.full_name || id}
-                  </p>
-                ))}
-              </div>
             </div>
           )}
 
@@ -1575,21 +1666,53 @@ export function AssemblyWizard({
             </div>
           )}
 
-          {(selectedPresets.length > 0 || isOpc || waiver100) && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
-              <label className="block text-xs font-extrabold text-slate-800">معاينة نص القرارات القانونية</label>
-              <textarea
-                rows={Math.min(16, Math.max(6, resolutionText.split("\n").length))}
-                value={resolutionText}
-                onChange={(e) => setResolutionOverride(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm leading-7"
-                aria-label="معاينة نص القرارات القانونية"
-              />
-              {presetInputErrors.map((message) => <p key={message} role="alert" className="text-xs font-bold text-rose-700">{message}</p>)}
-            </div>
-          )}
         </div>
 
+        <section id="assembly-stage-4" className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900">المرحلة 4: المعاينة القانونية وحزمة مستندات الشباك</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">راجع نص القرارات، المستندات المطلوبة، وأسماء ملفات Word الإضافية قبل التوليد.</p>
+        </div>
+        {(selectedPresets.includes("capital_increase") || selectedPresets.includes("share_transfer")) && (
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <h3 className="mb-3 text-sm font-extrabold text-slate-900">جدول هيكل رأس المال قبل وبعد التعديل</h3>
+            {capTableResult?.error && <p role="alert" className="mb-2 text-xs font-bold text-rose-700">{capTableResult.error}</p>}
+            <div className="space-y-4">
+              <CapTablePreview
+                title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} قبل التعديل`}
+                rows={buildCapTableRows(registeredPartners.map((partner) => ({
+                  id: partner.id,
+                  name: partner.full_name,
+                  shares: partner.shares,
+                })), company.share_value)}
+              />
+              {capTableResult && !capTableResult.error && (
+                <CapTablePreview
+                  title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} بعد التعديل`}
+                  rows={capTableResult.afterCapTable}
+                />
+              )}
+              {capTableResult?.exitedPartners.map((id) => (
+                <p key={id} className="mt-2 text-xs font-extrabold text-amber-800">
+                  تخارج كلي: {registeredPartners.find((partner) => partner.id === id)?.full_name || id}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+        {(selectedPresets.length > 0 || isOpc || waiver100) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+            <label className="block text-xs font-extrabold text-slate-800">معاينة نص القرارات القانونية</label>
+            <textarea
+              rows={Math.min(16, Math.max(6, resolutionText.split("\n").length))}
+              value={resolutionText}
+              onChange={(e) => setResolutionOverride(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm leading-7"
+              aria-label="معاينة نص القرارات القانونية"
+            />
+            {presetInputErrors.map((message) => <p key={message} role="alert" className="text-xs font-bold text-rose-700">{message}</p>)}
+          </div>
+        )}
         <GafiChecklist items={gafiChecklistItems} />
 
         <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
@@ -1625,6 +1748,7 @@ export function AssemblyWizard({
             </p>
           )}
         </div>
+        </section>
 
         {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
 
@@ -1654,7 +1778,56 @@ export function AssemblyWizard({
 
       {/* Live Legal Compliance Panel */}
       <div className="lg:col-span-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 sticky top-6">
+        <div className="max-h-[calc(100vh-3rem)] space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:sticky lg:top-6">
+          <section className="space-y-3 border-b border-slate-100 pb-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-500">الشركة المختارة</p>
+                <p className="mt-1 truncate text-sm font-extrabold text-slate-900">{activeCompany.name_ar}</p>
+                <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700">
+                  {COMPANY_TYPE_LABELS[activeCompany.company_type]}
+                </span>
+              </div>
+              <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-800">
+                {activeAmendmentCount} تعديل
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-slate-600">حالة النصاب</p>
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                isOpc ? "bg-blue-100 text-blue-800" :
+                  quorumMet ? "bg-emerald-100 text-emerald-800" :
+                    quorumIssue?.level === "error" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"
+              }`}>
+                {isOpc ? "مالك واحد — لا ينطبق النصاب الجماعي" : quorumMet ? "مستوفى" : "يحتاج مراجعة"}
+              </span>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-extrabold text-slate-700">ملفات .docx الإضافية في ZIP</p>
+              <ul className="space-y-1.5">
+                {displayedGafiSupplementalFiles.map((file) => (
+                  <li key={file.fileName} className="break-all rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-[10px] leading-4 text-slate-600" dir="auto">
+                    {file.fileName}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {generatedDocId ? (
+              <a href={`/api/documents/download/${generatedDocId}`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-700">
+                <Download className="h-4 w-4" /> تحميل حزمة ZIP
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled={loading || !liveReport.isValid || presetInputErrors.length > 0}
+                onClick={handleGenerate}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FileArchive className="h-4 w-4" />
+                {loading ? "جاري التوليد والتشفير..." : "توليد حزمة المستندات"}
+              </button>
+            )}
+          </section>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-amber-600" />
@@ -1687,6 +1860,25 @@ export function AssemblyWizard({
             ))}
           </div>
         </div>
+      </div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-extrabold text-slate-900">{activeCompany.name_ar}</p>
+          <p className="text-[10px] font-bold text-slate-500">{activeAmendmentCount} تعديلات · {quorumMet || isOpc ? "الحالة القانونية سليمة" : "راجع النصاب"}</p>
+        </div>
+        {generatedDocId ? (
+          <a href={`/api/documents/download/${generatedDocId}`} className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white">تحميل ZIP</a>
+        ) : (
+          <button
+            type="button"
+            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0}
+            onClick={handleGenerate}
+            className="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50"
+          >
+            {loading ? "جارٍ التوليد..." : "توليد الحزمة"}
+          </button>
+        )}
       </div>
     </div>
   );

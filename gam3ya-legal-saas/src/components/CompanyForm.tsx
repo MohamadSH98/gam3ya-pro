@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+import { FileCheck2, Plus, ScanLine, ShieldCheck, Trash2 } from "lucide-react";
 import {
   COMPANY_TYPE_LABELS,
   DEFAULT_ARTICLE_MAPPING,
@@ -13,6 +13,7 @@ import {
 import type { ExtractedCompanyData } from "@/lib/ocr/schema";
 import { createCompanyAction } from "@/app/(dashboard)/companies/actions";
 import { OcrSplitView } from "./OcrSplitView";
+import { LegalHint } from "@/components/ui/LegalHint";
 
 type PartnerDraft = {
   partner_type: "natural" | "legal";
@@ -166,18 +167,16 @@ export function CompanyForm() {
   const sharesSum = partners.reduce((s, p) => s + Number(p.shares || 0), 0);
 
   return (
-    <div className="space-y-6">
-      <OcrSplitView onExtracted={applyOcrData} />
-
-      <form onSubmit={handleSubmit} className="space-y-6">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <form onSubmit={handleSubmit} className="order-last space-y-5 lg:order-first lg:col-span-7">
         {error && <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <h3 className="text-sm font-extrabold text-slate-900">البيانات الأساسية للكيان القانوني</h3>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <h3 className="text-sm font-extrabold text-slate-900">1. البيانات الأساسية والسمة التجارية</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">الاسم التجاري (بالعربية)</label>
-              <input value={nameAr} onChange={(e) => setNameAr(e.target.value)} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">الاسم التجاري (بالعربية) <LegalHint>اكتب الاسم كما ورد في مستخرج السجل التجاري أو عقد التأسيس.</LegalHint></label>
+              <input placeholder="مثال: النور للتجارة والاستثمار" value={nameAr} onChange={(e) => setNameAr(e.target.value)} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">الشكل القانوني (كافة الأشكال المصرية)</label>
@@ -231,8 +230,8 @@ export function CompanyForm() {
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">رقم السجل التجاري</label>
-              <input value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">رقم السجل التجاري <LegalHint>طابق رقم القيد حرفياً مع المستند الأصلي قبل الحفظ.</LegalHint></label>
+              <input inputMode="numeric" placeholder="رقم القيد كما يظهر بالمستخرج" value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">مكتب السجل التجاري</label>
@@ -242,17 +241,23 @@ export function CompanyForm() {
               <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ مستخرج السجل التجاري</label>
               <input type="date" value={registerDate} onChange={(e) => setRegisterDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <h3 className="text-sm font-extrabold text-slate-900">2. رأس المال والعنوان والغرض</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">مهلة الدعوة بالعقد (أيام)</label>
               <input type="number" value={noticeDays} onChange={(e) => setNoticeDays(Number(e.target.value))} min={1} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">رأس المال (ج.م)</label>
-              <input type="number" value={capital} onChange={(e) => setCapital(Number(e.target.value))} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">رأس المال (ج.م) <LegalHint>راجع القيمة الرقمية في السجل أو عقد التأسيس، وتأكد من العملة قبل المتابعة.</LegalHint></label>
+              <input type="number" inputMode="decimal" placeholder="مثال: 500000" value={capital} onChange={(e) => setCapital(Number(e.target.value))} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">إجمالي الحصص / الأسهم</label>
-              <input type="number" value={totalShares} onChange={(e) => setTotalShares(Number(e.target.value))} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-600">إجمالي الحصص / الأسهم <LegalHint>يجب أن يطابق إجمالي حصص أو أسهم الشركاء الواردة في مستندات الشركة.</LegalHint></label>
+              <input type="number" inputMode="numeric" placeholder="إجمالي الحصص أو الأسهم" value={totalShares} onChange={(e) => setTotalShares(Number(e.target.value))} required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">مراقب الحسابات الحالي</label>
@@ -297,10 +302,10 @@ export function CompanyForm() {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900">الشركاء / المساهمون / مجلس الإدارة / مدير الفرع</h3>
+              <h3 className="text-sm font-extrabold text-slate-900">3. هيكل الشركاء والمديرين</h3>
               {companyType !== "foreign_branch" && (
                 <p className={`text-xs font-bold ${sharesSum === totalShares ? "text-emerald-600" : "text-rose-600"}`}>
                   إجمالي الحصص/الأسهم المدخلة: {sharesSum} / {totalShares}
@@ -394,6 +399,17 @@ export function CompanyForm() {
           </button>
         </div>
       </form>
+      <aside className="order-first space-y-4 lg:sticky lg:top-6 lg:order-last lg:col-span-5 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
+        <OcrSplitView onExtracted={applyOcrData} />
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+          <h3 className="mb-3 text-sm font-extrabold text-slate-900">إرشادات القراءة والمراجعة</h3>
+          <div className="space-y-3 text-xs leading-6 text-slate-600">
+            <p className="flex gap-2"><FileCheck2 className="mt-1 h-4 w-4 shrink-0 text-amber-600" /><span><strong className="text-slate-800">ما الذي يُنصح برفعه؟</strong><br />مستخرج السجل التجاري الحديث كاملاً (شاملاً صفحة التأشيرات الأخيرة إن وُجدت) أو عقد التأسيس / النظام الأساسي.</span></p>
+            <p className="flex gap-2"><ScanLine className="mt-1 h-4 w-4 shrink-0 text-amber-600" /><span><strong className="text-slate-800">نصائح لدقة قراءة 100%:</strong><br />صوّر الصفحة كاملة بإضاءة جيدة بدون ظل أو انعكاس على الأرقام والأختام — ملفات الـ PDF الأصلية تعطي أعلى دقة.</span></p>
+            <p className="flex gap-2"><ShieldCheck className="mt-1 h-4 w-4 shrink-0 text-amber-600" /><span><strong className="text-slate-800">قاعدة المراجعة القانونية:</strong><br />القراءة الذكية توفّر وقت الكتابة؛ راجع دائماً رقم القيد، رأس المال، والرقم القومي مقارنةً بالمستند الأصلي قبل الحفظ.</span></p>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

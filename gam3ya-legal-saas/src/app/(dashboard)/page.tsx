@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Building2, FilePlus2, FileText, ShieldCheck } from "lucide-react";
 import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
 import { checkFirmAssemblyQuota } from "@/lib/billing/quota";
+import { OnboardingChecklist } from "@/components/ui/OnboardingChecklist";
 
 export default async function DashboardHomePage() {
   const auth = await getAuthenticatedContext();
@@ -12,7 +13,7 @@ export default async function DashboardHomePage() {
     redirect(user ? "/setup" : "/login");
   }
 
-  const [companiesCountRes, assembliesCountRes, recentLogsRes, quota] = await Promise.all([
+  const [companiesCountRes, assembliesCountRes, recentLogsRes, quota, firmRes] = await Promise.all([
     auth.supabase.from("companies").select("id", { count: "exact", head: true }),
     auth.supabase.from("assemblies").select("id", { count: "exact", head: true }),
     auth.supabase
@@ -21,7 +22,16 @@ export default async function DashboardHomePage() {
       .order("created_at", { ascending: false })
       .limit(8),
     checkFirmAssemblyQuota(auth.supabase, auth.profile.firm_id),
+    auth.supabase.from("firms").select("fixed_data").eq("id", auth.profile.firm_id).single(),
   ]);
+  const fixedData = firmRes.data?.fixed_data;
+  const firmConfigured = typeof fixedData === "object" && fixedData !== null &&
+    ["secretary", "delegates", "lawyer_names"].some((key) => {
+      const value = (fixedData as Record<string, unknown>)[key];
+      return typeof value === "string" && value.trim().length > 0;
+    });
+  const companyCount = companiesCountRes.count ?? 0;
+  const assemblyCount = assembliesCountRes.count ?? 0;
 
   return (
     <div className="space-y-6">
@@ -48,14 +58,20 @@ export default async function DashboardHomePage() {
         </div>
       </div>
 
+      <OnboardingChecklist
+        firmConfigured={firmConfigured}
+        companyCount={companyCount}
+        assemblyCount={assemblyCount}
+      />
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <p className="text-xs font-bold text-slate-500">الشركات المسجلة بالمكتب</p>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{companiesCountRes.count ?? 0}</p>
+          <p className="text-3xl font-extrabold text-slate-900 mt-2 tabular-nums">{companyCount}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <p className="text-xs font-bold text-slate-500">الجمعيات المولدة</p>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{assembliesCountRes.count ?? 0}</p>
+          <p className="text-3xl font-extrabold text-slate-900 mt-2 tabular-nums">{assemblyCount}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <p className="text-xs font-bold text-slate-500">الباقة الحالية ({quota.planName})</p>
