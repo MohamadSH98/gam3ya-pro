@@ -17,6 +17,13 @@ const GenerateAssemblySchema = z.object({
   company_id: z.string().uuid(),
   assembly_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   assembly_time: z.string().min(2).default("11:00 صباحاً"),
+  assembly_location: z.string().max(500).optional(),
+  calling_manager_id: z.string().uuid().optional(),
+  assembly_roles: z.object({
+    secretary: z.string().max(200).optional(),
+    teller1: z.string().max(200).optional(),
+    teller2: z.string().max(200).optional(),
+  }).optional(),
   meeting_number: z.union([z.literal(1), z.literal(2)]).default(1),
   invitation_date: z.string().optional(),
   is_100_percent_waiver: z.boolean().default(false),
@@ -33,11 +40,19 @@ const GenerateAssemblySchema = z.object({
     modify_management: z.boolean().default(false),
     modify_auditor: z.boolean().default(false),
     new_auditor: z.string().optional(),
+    resolution_text: z.string().max(20000).optional(),
+    capital_modification: z.boolean().optional(),
+    capital_increase: z.object({
+      new_capital: z.number().positive(),
+      new_share_count: z.number().int().positive(),
+      new_share_value: z.number().positive(),
+    }).optional(),
     change_nationality: z.boolean().optional(),
     increase_obligations: z.boolean().optional(),
     has_in_kind_shares: z.boolean().optional(),
   }),
   new_partners: z.array(z.any()).optional(),
+  attending_partner_ids: z.array(z.string().uuid()).optional(),
   attending_shares_percentage: z.number().min(0).max(100).default(100),
   approval_shares_percentage: z.number().min(0).max(100).default(100),
 });
@@ -72,14 +87,39 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
 
   const company = companyRes.data as unknown as CompanyRecord;
   const oldPartners = (partnersRes.data || []) as unknown as PartnerRecord[];
-  const newPartners = (d.amendments.modify_shares && d.new_partners?.length ? d.new_partners : oldPartners) as PartnerRecord[];
-  const firmFixedData = (firmRes.data?.fixed_data || {}) as FirmFixedData;
+  if (d.calling_manager_id && !oldPartners.some((partner) => partner.id === d.calling_manager_id)) {
+    return { error: "رئيس الاجتماع غير تابع للشركة المختارة." };
+  }
+  const newPartners = (
+    (d.amendments.modify_shares || d.amendments.modify_management) && d.new_partners?.length
+      ? d.new_partners
+      : oldPartners
+  ) as PartnerRecord[];
+  const storedFirmFixedData = (firmRes.data?.fixed_data || {}) as FirmFixedData;
+  const firmFixedData: FirmFixedData = {
+    ...storedFirmFixedData,
+    secretary: d.assembly_roles?.secretary !== undefined ? d.assembly_roles.secretary.trim() : storedFirmFixedData.secretary,
+    teller1: d.assembly_roles?.teller1 !== undefined ? d.assembly_roles.teller1.trim() : storedFirmFixedData.teller1,
+    teller2: d.assembly_roles?.teller2 !== undefined ? d.assembly_roles.teller2.trim() : storedFirmFixedData.teller2,
+  };
+  const attendingIds = new Set(d.attending_partner_ids ?? oldPartners.map((partner) => partner.id));
+  const attendingPartners = oldPartners.filter((partner) => attendingIds.has(partner.id));
+  const totalShares = oldPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const attendingShares = attendingPartners.reduce((sum, partner) => sum + partner.shares, 0);
+  const attendingSharesPercentage = d.attending_partner_ids
+    ? totalShares > 0
+      ? Math.round((attendingShares / totalShares) * 10000) / 100
+      : oldPartners.length > 0
+        ? Math.round((attendingPartners.length / oldPartners.length) * 10000) / 100
+        : 0
+    : d.attending_shares_percentage;
 
   const assemblyInput: AssemblyInput = {
     company,
     firmFixedData,
     assembly_date: d.assembly_date,
     assembly_time: d.assembly_time,
+    assembly_location: d.assembly_location,
     meeting_number: d.meeting_number,
     invitation_date: d.invitation_date || undefined,
     is_100_percent_waiver: d.is_100_percent_waiver,
@@ -88,12 +128,14 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
     amendments: d.amendments,
     old_partners: oldPartners,
     new_partners: newPartners,
+    attending_partners: attendingPartners,
+    calling_manager_id: d.calling_manager_id,
     voting_summary: {
-      attending_partners_count: oldPartners.length,
+      attending_partners_count: attendingPartners.length,
       total_partners_count: oldPartners.length,
-      attending_shares_percentage: d.attending_shares_percentage,
+      attending_shares_percentage: attendingSharesPercentage,
       approval_shares_percentage: d.approval_shares_percentage,
-      quorum_met: d.attending_shares_percentage >= (d.meeting_number === 1 ? 50 : 25),
+      quorum_met: attendingSharesPercentage >= (d.meeting_number === 1 ? 50 : 25),
     },
   };
 
@@ -114,6 +156,8 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
       created_by: auth.user.id,
       assembly_date: d.assembly_date,
       assembly_time: d.assembly_time,
+      assembly_location: d.assembly_location || null,
+      calling_manager_id: d.calling_manager_id || null,
       meeting_number: d.meeting_number,
       invitation_date: d.invitation_date || null,
       is_100_percent_waiver: d.is_100_percent_waiver,

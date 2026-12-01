@@ -93,6 +93,25 @@ describe("Egyptian Corporate Legal Engine (All 7 Legal Forms + Nov 2026 Amendmen
     expect(report.issues.some((i) => i.code === "LIMITED_PARTNER_MANAGEMENT_BAN")).toBe(true);
   });
 
+  it("requires a 75% vote and consistent share value for capital increases", () => {
+    const input = makeBaseInput();
+    input.amendments.capital_modification = true;
+    input.amendments.capital_increase = {
+      new_capital: 150000,
+      new_share_count: 1500,
+      new_share_value: 100,
+    };
+    input.voting_summary.approval_shares_percentage = 70;
+
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((issue) => issue.code === "SUPERMAJORITY_75_REQUIRED")).toBe(true);
+    expect(report.issues.some((issue) => issue.code === "CAPITAL_SHARE_VALUE_MISMATCH")).toBe(false);
+
+    input.amendments.capital_increase.new_share_value = 120;
+    const invalidReport = validateAssemblyCompliance(input);
+    expect(invalidReport.issues.some((issue) => issue.code === "CAPITAL_SHARE_VALUE_MISMATCH")).toBe(true);
+  });
+
   it("enforces Foreign Branch minimum 5,000 EGP capital under Arts. 165-173", () => {
     const input = makeBaseInput();
     input.company.company_type = "foreign_branch";

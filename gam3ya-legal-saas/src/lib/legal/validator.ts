@@ -35,9 +35,29 @@ export function validateAssemblyCompliance(
   const holidayMap = new Map(holidays.map((h) => [h.date, h.name_ar]));
 
   const { company, amendments, old_partners, new_partners, voting_summary } = input;
-  const activePartners = amendments.modify_shares ? new_partners : old_partners;
+  const activePartners = amendments.modify_shares || amendments.modify_management ? new_partners : old_partners;
   const partnersWithShares = activePartners.filter((p) => p.shares > 0);
   const ctype = company.company_type;
+
+  if (amendments.capital_increase) {
+    const { new_capital, new_share_count, new_share_value } = amendments.capital_increase;
+    if (new_capital <= company.capital || new_share_count <= company.total_shares) {
+      issues.push({
+        code: "INVALID_CAPITAL_INCREASE",
+        level: "error",
+        title: "بيانات زيادة رأس المال غير صحيحة",
+        message: "يجب أن يتجاوز رأس المال وعدد الحصص/الأسهم الجديدان القيم الحالية للشركة.",
+      });
+    }
+    if (Math.abs(new_capital - new_share_count * new_share_value) > 0.01) {
+      issues.push({
+        code: "CAPITAL_SHARE_VALUE_MISMATCH",
+        level: "error",
+        title: "عدم تطابق قيمة رأس المال مع عدد الحصص/الأسهم",
+        message: "يجب أن يساوي رأس المال الجديد حاصل ضرب عدد الحصص/الأسهم في القيمة الاسمية للحصة/السهم.",
+      });
+    }
+  }
 
   // 1. فحص التواريخ والعطلات المصرية (مشترك)
   if (!input.assembly_date) {

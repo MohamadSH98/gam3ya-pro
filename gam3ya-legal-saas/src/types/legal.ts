@@ -141,6 +141,12 @@ export interface AssemblyAmendments {
   capital_modification?: boolean;
   legal_form_transformation?: boolean;
   has_in_kind_shares?: boolean; // تقييم الحصص العينية (م 25 وتعديلات نوفمبر 2026)
+  resolution_text?: string;
+  capital_increase?: {
+    new_capital: number;
+    new_share_count: number;
+    new_share_value: number;
+  };
 }
 
 export interface ShareTransferItem {
@@ -184,6 +190,7 @@ export interface AssemblyInput {
   amendments: AssemblyAmendments;
   old_partners: PartnerRecord[];
   new_partners: PartnerRecord[];
+  attending_partners?: PartnerRecord[];
   custom_transfers?: ShareTransferItem[];
   voting_summary: VotingSummary;
 }
