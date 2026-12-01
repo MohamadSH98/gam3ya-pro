@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -88,6 +88,28 @@ export async function registerFirmAction(_prev: { error?: string } | null, formD
 
 export async function logoutAction() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  const authCookieNames = cookieStore
+    .getAll()
+    .filter(({ name }) => name.startsWith("sb-"))
+    .map(({ name }) => name);
+
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("[auth.logout] Supabase sign-out failed", {
+        message: error.message,
+        details: "details" in error ? error.details : undefined,
+        code: "code" in error ? error.code : undefined,
+      });
+    }
+  } catch (error) {
+    console.error("[auth.logout] Supabase sign-out threw", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    authCookieNames.forEach((name) => cookieStore.delete(name));
+  }
+
   redirect("/login");
 }

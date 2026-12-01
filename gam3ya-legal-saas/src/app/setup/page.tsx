@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
+import { SetupWorkspaceForm } from "./SetupWorkspaceForm";
+import { logoutAction } from "../(auth)/actions";
 
 export default async function SetupPage() {
   const auth = await getAuthenticatedContext();
@@ -16,18 +17,22 @@ export default async function SetupPage() {
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
-      <section className="w-full max-w-lg rounded-2xl bg-white p-8 text-center shadow-2xl">
+      <section className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-2xl">
         <h1 className="text-xl font-extrabold text-slate-900">الحساب يحتاج إلى إعداد</h1>
-        <p className="mt-4 leading-7 text-slate-600">
-          تم تسجيل الدخول بنجاح، لكن لم يتم العثور على ملف مستخدم نشط ومكتب قانوني مرتبط بهذا الحساب.
-          لم نتمكن من تجهيز مساحة المكتب تلقائياً. يرجى التواصل مع الدعم لإكمال الإعداد.
+        <p className="mt-3 leading-7 text-slate-600">
+          أكمل البيانات التالية لإنشاء مساحة المكتب وربطها بحسابك.
         </p>
-        <Link
-          href="/login"
-          className="mt-6 inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
-        >
-          العودة إلى تسجيل الدخول
-        </Link>
+        <div className="mt-6">
+          <SetupWorkspaceForm />
+        </div>
+        <form action={logoutAction} className="mt-4">
+          <button
+            type="submit"
+            className="w-full rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+          >
+            تسجيل الخروج والعودة لتسجيل الدخول
+          </button>
+        </form>
       </section>
     </main>
   );
