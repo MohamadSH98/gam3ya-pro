@@ -43,5 +43,15 @@ export async function getAuthenticatedContext() {
     return null;
   }
 
+  const { data: firm } = await supabase
+    .from("firms")
+    .select("id")
+    .eq("id", profile.firm_id)
+    .maybeSingle();
+
+  if (!firm) {
+    return null;
+  }
+
   return { supabase, user, profile };
 }

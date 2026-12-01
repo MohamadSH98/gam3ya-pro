@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
-import { getAuthenticatedContext } from "@/lib/supabase/server";
+import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/Sidebar";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const auth = await getAuthenticatedContext();
   if (!auth) {
-    redirect("/login");
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    redirect(user ? "/setup" : "/login");
   }
 
   const { data: firm } = await auth.supabase

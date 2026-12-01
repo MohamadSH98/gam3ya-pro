@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Building2, FilePlus2, FileText, ShieldCheck } from "lucide-react";
-import { getAuthenticatedContext } from "@/lib/supabase/server";
+import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
 import { checkFirmAssemblyQuota } from "@/lib/billing/quota";
 
 export default async function DashboardHomePage() {
   const auth = await getAuthenticatedContext();
-  if (!auth) return null;
+  if (!auth) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    redirect(user ? "/setup" : "/login");
+  }
 
   const [companiesCountRes, assembliesCountRes, recentLogsRes, quota] = await Promise.all([
     auth.supabase.from("companies").select("id", { count: "exact", head: true }),

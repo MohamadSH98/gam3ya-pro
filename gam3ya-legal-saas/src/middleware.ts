@@ -3,6 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/register", "/demo", "/api/demo", "/api/share", "/api/webhooks"];
 
+function clearAuthCookies(response: NextResponse, request: NextRequest) {
+  request.cookies.getAll()
+    .filter(({ name }) => name.startsWith("sb-"))
+    .forEach(({ name }) => response.cookies.set(name, "", { path: "/", maxAge: 0 }));
+}
+
 function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "";
@@ -45,20 +51,41 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
 
-  if (!user && !isPublic) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    return NextResponse.redirect(loginUrl);
+  let hasValidProfile = false;
+  if (user && !authError && (pathname === "/login" || pathname === "/register")) {
+    const { data: profile } = await supabase
+      .from("users")
+      .select("firm_id, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.is_active) {
+      const { data: firm } = await supabase
+        .from("firms")
+        .select("id")
+        .eq("id", profile.firm_id)
+        .maybeSingle();
+      hasValidProfile = Boolean(firm);
+    }
   }
 
-  if (user && (pathname === "/login" || pathname === "/register")) {
+  if ((!user || authError) && !isPublic) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    const response = NextResponse.redirect(loginUrl);
+    if (authError) clearAuthCookies(response, request);
+    return response;
+  }
+
+  if (hasValidProfile) {
     const dashUrl = request.nextUrl.clone();
     dashUrl.pathname = "/";
     return NextResponse.redirect(dashUrl);
   }
 
+  if (authError) clearAuthCookies(supabaseResponse, request);
   return supabaseResponse;
 }
 
