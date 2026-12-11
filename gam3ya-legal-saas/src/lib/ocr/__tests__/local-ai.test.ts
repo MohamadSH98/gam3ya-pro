@@ -413,14 +413,36 @@ describe("Gemini OCR model discovery and fallback", () => {
     expect(result.data.confidence_notes.some((n) => n.includes("اقتطاع"))).toBe(true);
   });
 
-  it("retries without responseSchema when a model rejects responseSchema with HTTP 400", async () => {
+  it("recovers from Gemini RECITATION filter by retrying with a paraphrase prompt", async () => {
+    let calls = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-3.8-flash"]);
+      calls += 1;
+      if (calls === 1) {
+        return geminiResponse(200, {
+          candidates: [{ content: {}, finishReason: "RECITATION" }],
+        });
+      }
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة ايمرلد","register_number":"99887"}' }] } }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(calls).toBe(2);
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
+    expect(result.data.register_number).toBe("99887");
+  });
+
+  it("retries without thinkingConfig when a flash model rejects thinkingConfig with HTTP 400", async () => {
     let calls = 0;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input).includes("/models?")) return modelsResponse(["gemini-3.8-flash"]);
       calls += 1;
-      const body = JSON.parse(String(init?.body)) as { generationConfig?: { responseSchema?: unknown } };
-      if (body.generationConfig?.responseSchema) {
-        return geminiResponse(400, { error: { message: "Invalid JSON payload: responseSchema unsupported" } });
+      const body = JSON.parse(String(init?.body)) as { generationConfig?: { thinkingConfig?: unknown } };
+      if (body.generationConfig?.thinkingConfig) {
+        return geminiResponse(400, { error: { message: "Invalid JSON payload: thinkingConfig unsupported" } });
       }
       return geminiResponse(200, {
         candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة ايمرلد"}' }] } }],

@@ -1,7 +1,8 @@
-import { ExtractedCompanySchema, GEMINI_COMPANY_RESPONSE_SCHEMA, type ExtractedCompanyData } from "./schema";
+import { ExtractedCompanySchema, type ExtractedCompanyData } from "./schema";
 
-const SYSTEM_PROMPT = `أنت خبير قانوني مصري متخصص في استخراج بيانات السجل التجاري وعقود تأسيس الشركات المصرية.
-استخرج البيانات التالية بدقة متناهية بصيغة JSON فقط بدون أي نص إضافي أو شرح خارج كائن الـ JSON.
+const SYSTEM_PROMPT = `أنت خبير قانوني مصري متخصص في استخراج البيانات الحقلية من السجل التجاري وعقود تأسيس الشركات المصرية.
+استخرج القيم الحقلية فقط بصيغة JSON صالحة بدون أي شرح أو نسخ حرفي لفقرات مطوّلة من المستند.
+مهم جداً لحقل purpose_text: لخّص الأنشطة التجارية أو الصناعية الفعلية للشركة بأسلوب موجز وواضح (بنقاط مختصرة مفصولة بفاصلة) دون نسخ الديباجات القانونية النمطية المطوّلة حرفياً.
 إذا لم تجد حقلاً في المستند اتركه فارغاً "" أو 0 ولا تخترع بيانات.
 أضف أي حقل غير واضح إلى مصفوفة confidence_notes.
 افحص كل صفحة بعناية من أعلى إلى أسفل، ولا تتجاوز أي نص باهت أو مائل أو مغطى جزئياً. انتبه للأختام المطاطية والعلامات المائية والجداول والأرقام المكتوبة بخط اليد وتأشيرات التعديل اللاحقة.
@@ -129,8 +130,8 @@ const GEMINI_FALLBACK_MODEL_IDS = ["gemini-2.5-flash", "gemini-2.5-pro"] as cons
 const EXCLUDED_GEMINI_MODEL_TYPES =
   /(lite|nano|8b|embedding|tts|image|audio|aqa|robotics|veo|imagen|live|learnlm|gemma|1\.0|1\.5|2\.0)/i;
 const GEMINI_LIST_TIMEOUT_MS = 10_000;
-const GEMINI_MODEL_TIMEOUT_MS = 40_000;
-const GEMINI_TOTAL_TIMEOUT_MS = 50_000;
+const GEMINI_MODEL_TIMEOUT_MS = 22_000;
+const GEMINI_TOTAL_TIMEOUT_MS = 55_000;
 const MAX_DISTINCT_GEMINI_MODELS = 3;
 const OPENROUTER_TIMEOUT_MS = 12_000;
 
@@ -577,31 +578,39 @@ async function extractWithGemini(params: {
   try {
     const isDocx = params.mimeType === DOCX_MIME_TYPE;
     const docxText = isDocx ? await extractDocxText(params.buffer) : undefined;
-    const userParts = docxText
-      ? [{ text: `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}` }]
-      : [
-          {
-            text: "افحص كل صفحات السجل التجاري أو عقد التأسيس المرفق (صورة أو PDF) من أعلى إلى أسفل، واستخرج كل البيانات المقروءة بدقة حتى لو كانت باهتة أو مائلة أو مختومة، بصيغة JSON. لا تخمّن الأرقام غير المقروءة.",
+    const buildUserParts = (paraphraseOnly: boolean) => {
+      if (docxText) {
+        return [{
+          text: paraphraseOnly
+            ? `استخرج القيم الحقلية الأساسية فقط (الاسم، رقم السجل، العنوان، رأس المال، الشركاء، وملخص قصير جداً للنشاط بأسلوبك دون نسخ حرفي) بصيغة JSON:\n\n${docxText}`
+            : `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON (لخّص الغرض بإيجاز دون نسخ حرفي مطوّل):\n\n${docxText}`,
+        }];
+      }
+      return [
+        {
+          text: paraphraseOnly
+            ? "اقرأ السجل التجاري أو العقد المرفق واستخرج الحقول الأساسية فقط بصيغة JSON. لا تنسخ أي فقرة حرفية طويلة من المستند؛ لخّص غرض الشركة (purpose_text) في جملة موجزة بأسلوبك واكتب الأسماء والأرقام بدقة."
+            : "افحص كل صفحات السجل التجاري أو عقد التأسيس المرفق (صورة أو PDF) من أعلى إلى أسفل، واستخرج الحقول المطلوبة بدقة بصيغة JSON. لخّص الأنشطة في purpose_text بإيجاز دون نسخ ديباجات مطوّلة، ولا تخمّن الأرقام غير المقروءة.",
+        },
+        {
+          inline_data: {
+            mime_type: params.mimeType,
+            data: params.buffer.toString("base64"),
           },
-          {
-            inline_data: {
-              mime_type: params.mimeType,
-              data: params.buffer.toString("base64"),
-            },
-          },
-        ];
-    const buildBody = (withSchema: boolean) => JSON.stringify({
+        },
+      ];
+    };
+
+    const buildBody = (opts: { disableThinking: boolean; paraphraseOnly: boolean }) => JSON.stringify({
       system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: userParts }],
+      contents: [{ role: "user", parts: buildUserParts(opts.paraphraseOnly) }],
       generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 16384,
+        temperature: opts.paraphraseOnly ? 0.35 : 0.1,
+        maxOutputTokens: 8192,
         responseMimeType: "application/json",
-        ...(withSchema ? { responseSchema: GEMINI_COMPANY_RESPONSE_SCHEMA } : {}),
+        ...(opts.disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     });
-    const bodyWithSchema = buildBody(true);
-    const bodyWithoutSchema = buildBody(false);
     const distinctModelIds = new Set<string>();
 
     for (const apiKey of apiKeys) {
@@ -673,15 +682,23 @@ async function extractWithGemini(params: {
           }
         };
 
-        let attempt = await callModel(bodyWithSchema);
-        // Some models reject structured-output schemas with HTTP 400; retry the same model
-        // once with plain JSON mode before giving up.
-        if (
-          attempt.response?.status === 400 &&
-          /schema|response_?schema|responseSchema/i.test(attempt.responseText || "")
-        ) {
-          attempt = await callModel(bodyWithoutSchema);
-        }
+        const isFlashModel = modelTier(modelId) === 0;
+        let disableThinking = isFlashModel;
+        const executeAttempt = async (paraphraseOnly: boolean) => {
+          let res = await callModel(buildBody({ disableThinking, paraphraseOnly }));
+          // If a model rejects thinkingConfig with HTTP 400, immediately retry without it.
+          if (
+            disableThinking &&
+            res.response?.status === 400 &&
+            /thinking/i.test(res.responseText || "")
+          ) {
+            disableThinking = false;
+            res = await callModel(buildBody({ disableThinking: false, paraphraseOnly }));
+          }
+          return res;
+        };
+
+        let attempt = await executeAttempt(false);
 
         if (attempt.failure || !attempt.response) {
           const failure: ModelAttemptFailure = attempt.failure ?? {
@@ -698,9 +715,9 @@ async function extractWithGemini(params: {
           continue;
         }
 
-        const response = attempt.response;
-        const responseText = attempt.responseText ?? "";
-        const snippet = responseBodySnippet(responseText);
+        let response = attempt.response;
+        let responseText = attempt.responseText ?? "";
+        let snippet = responseBodySnippet(responseText);
         if (!response.ok) {
           const failure: ModelAttemptFailure = {
             provider: "gemini",
@@ -715,15 +732,22 @@ async function extractWithGemini(params: {
           continue;
         }
 
-        let payload: {
+        type GeminiPayload = {
           candidates?: Array<{
             finishReason?: string;
             content?: { parts?: Array<{ thought?: boolean; text?: string }> };
           }>;
         };
-        try {
-          payload = JSON.parse(responseText);
-        } catch {
+        const parsePayload = (text: string): GeminiPayload | null => {
+          try {
+            return JSON.parse(text) as GeminiPayload;
+          } catch {
+            return null;
+          }
+        };
+
+        let payload = parsePayload(responseText);
+        if (!payload) {
           const failure: ModelAttemptFailure = {
             provider: "gemini",
             modelId,
@@ -732,10 +756,43 @@ async function extractWithGemini(params: {
             responseBodySnippet: snippet,
           };
           logModelFailure(failures, failure);
-          throw new Error(failureMessage(failure));
+          lastFailure = failure;
+          continue;
+        }
+
+        // Egyptian Commercial Registers often contain standard GAFI legal boilerplate that can
+        // trigger Gemini's RECITATION filter. Retry once with a paraphrase-only prompt.
+        if (payload.candidates?.[0]?.finishReason === "RECITATION" && !controller.signal.aborted) {
+          logModelFailure(failures, {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: "blocked by Gemini RECITATION filter; retrying with paraphrase prompt",
+            responseBodySnippet: snippet,
+          });
+          attempt = await executeAttempt(true);
+          if (attempt.response?.ok && attempt.responseText) {
+            response = attempt.response;
+            responseText = attempt.responseText;
+            snippet = responseBodySnippet(responseText);
+            payload = parsePayload(responseText) ?? payload;
+          }
         }
 
         const candidate = payload.candidates?.[0];
+        if (candidate?.finishReason === "RECITATION") {
+          const failure: ModelAttemptFailure = {
+            provider: "gemini",
+            modelId,
+            status: response.status,
+            reason: "blocked by Gemini RECITATION filter",
+            responseBodySnippet: snippet,
+          };
+          logModelFailure(failures, failure);
+          lastFailure = failure;
+          continue;
+        }
+
         const rawText = candidate?.content?.parts
           ?.filter((part) => part.thought !== true && typeof part.text === "string")
           .map((part) => part.text)
