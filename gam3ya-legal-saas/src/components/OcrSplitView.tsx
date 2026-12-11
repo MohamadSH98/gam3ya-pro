@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { Cpu, FileText, Loader2, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 import type { ExtractedCompanyData } from "@/lib/ocr/schema";
+import { extractTextInBrowser } from "@/lib/ocr/client-ocr";
 import { GuidedUploadZone } from "@/components/ui/GuidedUploadZone";
 import { OcrProgressStepper } from "@/components/ui/OcrProgressStepper";
 
 const MODE_LABELS: Record<string, string> = {
   "mistral-ocr": "تمت القراءة بدقة عبر Mistral OCR",
-  "groq-ocr": "تمت القراءة عبر Groq AI",
+  "groq-ocr": "تمت القراءة المجانية بدقة عبر Groq AI + OCR",
   "gemini-cloud": "تمت القراءة بنجاح عبر",
 };
 
@@ -17,6 +18,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modeUsed, setModeUsed] = useState<string | null>(null);
   const [modelUsed, setModelUsed] = useState<string | null>(null);
@@ -32,10 +34,26 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     setNotes([]);
     setModeUsed(null);
     setModelUsed(null);
+    setOcrStatus(null);
     setLoading(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
+
+      const lower = file.name.toLowerCase();
+      const isPdfOrImage =
+        file.type === "application/pdf" ||
+        lower.endsWith(".pdf") ||
+        file.type.startsWith("image/");
+
+      if (isPdfOrImage) {
+        const extractedText = await extractTextInBrowser(file, (msg) => setOcrStatus(msg));
+        if (extractedText.trim()) {
+          fd.append("extractedText", extractedText);
+        }
+      }
+
+      setOcrStatus("جاري استخراج وتنظيم بيانات الشركة...");
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 65_000);
       const res = await fetch("/api/ocr/extract", {
@@ -60,6 +78,7 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         setError(`تعذر الاتصال بخادم القراءة: ${reason}`);
       }
     } finally {
+      setOcrStatus(null);
       setLoading(false);
     }
   }
@@ -95,6 +114,13 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
         fileSize={previewFile?.size}
       />
       <OcrProgressStepper processing={loading} />
+
+      {loading && ocrStatus && (
+        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-bold flex items-center gap-2">
+          <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+          <span>{ocrStatus}</span>
+        </div>
+      )}
 
       {modeUsed && (
         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">

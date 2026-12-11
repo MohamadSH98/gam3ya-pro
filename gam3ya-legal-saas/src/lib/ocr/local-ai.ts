@@ -128,7 +128,7 @@ type GeminiModel = {
 
 const GEMINI_FALLBACK_MODEL_IDS = ["gemini-2.5-flash", "gemini-2.5-pro"] as const;
 const EXCLUDED_GEMINI_MODEL_TYPES =
-  /(lite|nano|8b|embedding|tts|image|audio|aqa|robotics|veo|imagen|live|learnlm|gemma|1\.0|1\.5|2\.0)/i;
+  /(nano|8b|embedding|tts|image|audio|aqa|robotics|veo|imagen|live|learnlm|gemma|1\.0|1\.5|2\.0)/i;
 const GEMINI_LIST_TIMEOUT_MS = 10_000;
 const GEMINI_MODEL_TIMEOUT_MS = 22_000;
 const GEMINI_TOTAL_TIMEOUT_MS = 55_000;
@@ -139,8 +139,9 @@ const MISTRAL_TEXT_TIMEOUT_MS = 20_000;
 const GROQ_TIMEOUT_MS = 25_000;
 const DEFAULT_MISTRAL_OCR_MODEL = "mistral-ocr-latest";
 const DEFAULT_MISTRAL_TEXT_MODEL = "mistral-small-latest";
-const DEFAULT_GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
-const DEFAULT_GROQ_TEXT_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_GROQ_VISION_MODEL = "";
+const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
+const GROQ_FALLBACK_TEXT_MODEL = "qwen/qwen3.8-27b";
 
 function modelTier(name: string): number | undefined {
   if (/(?:^|-)flash(?:-|$)/i.test(name)) return 0;
@@ -1143,6 +1144,7 @@ async function extractWithMistral(params: {
 async function extractWithGroq(params: {
   buffer: Buffer;
   mimeType: string;
+  preExtractedText?: string;
 }): Promise<{ data: ExtractedCompanyData; modeUsed: "groq-ocr"; modelUsed: string }> {
   const apiKey = configuredGroqApiKey();
   if (!apiKey) {
@@ -1151,124 +1153,155 @@ async function extractWithGroq(params: {
 
   const failures: ModelAttemptFailure[] = [];
   const controller = new AbortController();
-  const request = createTimeoutSignal(controller.signal, GROQ_TIMEOUT_MS);
   const isImage = params.mimeType.startsWith("image/");
-  const model = isImage
-    ? process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL
-    : process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL;
+  const preText = params.preExtractedText?.trim() || "";
 
-  try {
-    let content: string | Array<Record<string, unknown>>;
-    if (params.mimeType === DOCX_MIME_TYPE) {
-      const docxText = await extractDocxText(params.buffer);
-      content = `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}`;
-    } else if (isImage) {
-      content = [
-        {
-          type: "text",
-          text: "افحص كل تفاصيل السجل التجاري أو عقد التأسيس المرفق من أعلى إلى أسفل واستخرج كل البيانات المقروءة بدقة بصيغة JSON.",
-        },
-        {
-          type: "image_url",
-          image_url: { url: `data:${params.mimeType};base64,${params.buffer.toString("base64")}` },
-        },
-      ];
-    } else if (params.mimeType === "application/pdf") {
-      const pdfText = await extractPdfText(params.buffer);
-      content = `استخرج بيانات الشركة من النص المستخرج من ملف PDF بدقة وبصيغة JSON:\n\n${pdfText}`;
-    } else {
-      throw new Error(`Unsupported Groq OCR input type: ${params.mimeType}`);
+  let content: string | Array<Record<string, unknown>>;
+  let modelsToTry: string[];
+
+  if (preText.length >= 20) {
+    content = `استخرج بيانات الشركة المصرية التالية بدقة متناهية بصيغة JSON من النص المستخرج بواسطة القراءة الآلية (OCR)، مع تصحيح أي أخطاء إملائية طفيفة في المصطلحات القانونية من السياق دون اختلاق بيانات غير موجودة:\n\n${preText}`;
+    modelsToTry = [...new Set([
+      process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL,
+      GROQ_FALLBACK_TEXT_MODEL,
+    ].filter(Boolean))];
+  } else if (params.mimeType === DOCX_MIME_TYPE) {
+    const docxText = await extractDocxText(params.buffer);
+    content = `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}`;
+    modelsToTry = [...new Set([
+      process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL,
+      GROQ_FALLBACK_TEXT_MODEL,
+    ].filter(Boolean))];
+  } else if (isImage) {
+    const visionModel = process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL;
+    if (!visionModel) {
+      throw new Error("تعذر استخراج نص كافٍ من الصورة محلياً عبر المتصفح.");
     }
-
-    let response: Response;
-    try {
-      response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: request.signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          max_tokens: 8192,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content },
-          ],
-        }),
-      });
-    } catch (error) {
-      const timedOut = request.timedOut();
-      const failure: ModelAttemptFailure = {
-        provider: "groq",
-        modelId: model,
-        status: null,
-        reason: timedOut
-          ? `request timed out after ${GROQ_TIMEOUT_MS} ms`
-          : error instanceof Error ? error.message : "Groq request failed",
-        responseBodySnippet: "(no HTTP response)",
-        timedOut,
-      };
-      logModelFailure(failures, failure);
-      throw new Error(failureMessage(failure));
-    }
-
-    const responseText = await readResponseBody(response);
-    if (request.timedOut()) {
-      const failure: ModelAttemptFailure = {
-        provider: "groq",
-        modelId: model,
-        status: response.status,
-        reason: `request timed out after ${GROQ_TIMEOUT_MS} ms`,
-        responseBodySnippet: responseBodySnippet(responseText),
-        timedOut: true,
-      };
-      logModelFailure(failures, failure);
-      throw new Error(failureMessage(failure));
-    }
-
-    const snippet = responseBodySnippet(responseText);
-    if (!response.ok) {
-      const failure: ModelAttemptFailure = {
-        provider: "groq",
-        modelId: model,
-        status: response.status,
-        reason: statusReason(response.status, responseReason(responseText)),
-        responseBodySnippet: snippet,
-      };
-      logModelFailure(failures, failure);
-      throw new Error(failureMessage(failure));
-    }
-
-    let payload: { choices?: Array<{ message?: { content?: string } }> };
-    try {
-      payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> };
-    } catch {
-      const failure: ModelAttemptFailure = {
-        provider: "groq",
-        modelId: model,
-        status: response.status,
-        reason: "invalid JSON response from Groq",
-        responseBodySnippet: snippet,
-      };
-      logModelFailure(failures, failure);
-      throw new Error(failureMessage(failure));
-    }
-
-    const rawText = payload.choices?.[0]?.message?.content || "";
-    const data = await parseAndValidateOutput(rawText, "groq", model, response.status, failures, snippet);
-    return { data, modeUsed: "groq-ocr", modelUsed: model };
-  } finally {
-    request.dispose();
+    content = [
+      {
+        type: "text",
+        text: "افحص كل تفاصيل السجل التجاري أو عقد التأسيس المرفق من أعلى إلى أسفل واستخرج كل البيانات المقروءة بدقة بصيغة JSON.",
+      },
+      {
+        type: "image_url",
+        image_url: { url: `data:${params.mimeType};base64,${params.buffer.toString("base64")}` },
+      },
+    ];
+    modelsToTry = [visionModel];
+  } else if (params.mimeType === "application/pdf") {
+    const pdfText = await extractPdfText(params.buffer);
+    content = `استخرج بيانات الشركة من النص المستخرج من ملف PDF بدقة وبصيغة JSON:\n\n${pdfText}`;
+    modelsToTry = [...new Set([
+      process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL,
+      GROQ_FALLBACK_TEXT_MODEL,
+    ].filter(Boolean))];
+  } else {
+    throw new Error(`Unsupported Groq OCR input type: ${params.mimeType}`);
   }
+
+  let lastFailure: ModelAttemptFailure | undefined;
+  for (const model of modelsToTry) {
+    const request = createTimeoutSignal(controller.signal, GROQ_TIMEOUT_MS);
+    try {
+      let response: Response;
+      try {
+        response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: request.signal,
+          body: JSON.stringify({
+            model,
+            temperature: 0.1,
+            max_tokens: 8192,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              { role: "user", content },
+            ],
+          }),
+        });
+      } catch (error) {
+        const timedOut = request.timedOut();
+        lastFailure = {
+          provider: "groq",
+          modelId: model,
+          status: null,
+          reason: timedOut
+            ? `request timed out after ${GROQ_TIMEOUT_MS} ms`
+            : error instanceof Error ? error.message : "Groq request failed",
+          responseBodySnippet: "(no HTTP response)",
+          timedOut,
+        };
+        logModelFailure(failures, lastFailure);
+        if (!timedOut) throw new Error(failureMessage(lastFailure));
+        continue;
+      }
+
+      const responseText = await readResponseBody(response);
+      if (request.timedOut()) {
+        lastFailure = {
+          provider: "groq",
+          modelId: model,
+          status: response.status,
+          reason: `request timed out after ${GROQ_TIMEOUT_MS} ms`,
+          responseBodySnippet: responseBodySnippet(responseText),
+          timedOut: true,
+        };
+        logModelFailure(failures, lastFailure);
+        continue;
+      }
+
+      const snippet = responseBodySnippet(responseText);
+      if (!response.ok) {
+        lastFailure = {
+          provider: "groq",
+          modelId: model,
+          status: response.status,
+          reason: statusReason(response.status, responseReason(responseText)),
+          responseBodySnippet: snippet,
+        };
+        logModelFailure(failures, lastFailure);
+        if (!isRetryableStatus(response.status)) throw new Error(failureMessage(lastFailure));
+        continue;
+      }
+
+      let payload: { choices?: Array<{ message?: { content?: string } }> };
+      try {
+        payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> };
+      } catch {
+        lastFailure = {
+          provider: "groq",
+          modelId: model,
+          status: response.status,
+          reason: "invalid JSON response from Groq",
+          responseBodySnippet: snippet,
+        };
+        logModelFailure(failures, lastFailure);
+        continue;
+      }
+
+      const rawText = payload.choices?.[0]?.message?.content || "";
+      const parsed = tryParseCompanyOutput(rawText, "groq", model, response.status, failures, snippet);
+      if (parsed.data) {
+        return { data: parsed.data, modeUsed: "groq-ocr", modelUsed: model };
+      }
+      lastFailure = parsed.failure;
+    } finally {
+      request.dispose();
+    }
+  }
+
+  if (lastFailure) throw new Error(failureMessage(lastFailure));
+  throw new Error("تعذر استخراج بيانات الشركة عبر Groq AI.");
 }
 
 export async function extractCompanyWithLocalAI(params: {
   buffer: Buffer;
   mimeType: string;
+  preExtractedText?: string;
 }): Promise<{
   data: ExtractedCompanyData;
   modeUsed: "mistral-ocr" | "groq-ocr" | "gemini-cloud" | "ollama-vision" | "ollama-text";

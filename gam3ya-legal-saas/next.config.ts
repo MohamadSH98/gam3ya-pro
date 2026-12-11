@@ -11,11 +11,12 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:",
+      "worker-src 'self' blob: https://cdn.jsdelivr.net",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob:",
-      "connect-src 'self' https://*.supabase.co https://accept.paymob.com",
+      "connect-src 'self' https://*.supabase.co https://accept.paymob.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com data: blob:",
       "frame-src 'self' blob:",
       "object-src 'self' blob:",
       "frame-ancestors 'self'",
@@ -31,6 +32,13 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "10mb",
     },
+  },
+  webpack: (config) => {
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      canvas: false,
+    };
+    return config;
   },
   async headers() {
     return [

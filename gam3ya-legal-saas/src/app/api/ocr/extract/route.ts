@@ -59,10 +59,15 @@ export async function POST(request: Request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    const extractedTextRaw = formData.get("extractedText");
+    const preExtractedText = typeof extractedTextRaw === "string"
+      ? extractedTextRaw.trim().slice(0, 100_000) || undefined
+      : undefined;
 
     const { data, modeUsed, modelUsed } = await extractCompanyWithLocalAI({
       buffer,
       mimeType: isDocx ? DOCX_MIME_TYPE : isPdf ? "application/pdf" : file.type,
+      preExtractedText,
     });
 
     await recordAuditLog({

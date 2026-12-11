@@ -513,26 +513,60 @@ describe("Gemini OCR model discovery and fallback", () => {
     expect(result.data.name_ar).toBe("شركة احتياطية");
   });
 
-  it("uses Groq Vision for images when GROQ_API_KEY is configured", async () => {
+  it("uses Groq openai/gpt-oss-120b with preExtractedText for scanned PDFs without calling Gemini", async () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       expect(String(input)).toBe("https://api.groq.com/openai/v1/chat/completions");
       expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer groq-test-key");
       const body = JSON.parse(String(init?.body)) as { model: string };
-      expect(body.model).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+      expect(body.model).toBe("openai/gpt-oss-120b");
       return new Response(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify({ name_ar: "شركة جروك", capital: "100,000" }) } }],
+          choices: [{ message: { content: JSON.stringify({ name_ar: "شركة ايمرلد", capital: "100,000" }) } }],
         }),
         { status: 200 }
       );
     });
 
-    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("img"), mimeType: "image/png" });
+    const result = await extractCompanyWithLocalAI({
+      buffer: Buffer.from("scanned-pdf-bytes"),
+      mimeType: "application/pdf",
+      preExtractedText: "سجل تجاري رقم 123456 شركة ايمرلد للتجارة رأس المال 100000 جنيه",
+    });
 
     expect(result.modeUsed).toBe("groq-ocr");
-    expect(result.data.name_ar).toBe("شركة جروك");
+    expect(result.modelUsed).toBe("openai/gpt-oss-120b");
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
     expect(result.data.capital).toBe(100000);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips Gemini and uses Groq openai/gpt-oss-120b when Mistral returns 402 and preExtractedText is provided", async () => {
+    vi.stubEnv("MISTRAL_API_KEY", "mistral-test-key");
+    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "https://api.mistral.ai/v1/ocr") {
+        return new Response(JSON.stringify({ message: "You need a subscription to access this API." }), { status: 402 });
+      }
+      expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ name_ar: "شركة ايمرلد", register_number: "991122" }) } }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const result = await extractCompanyWithLocalAI({
+      buffer: Buffer.from("scanned-pdf"),
+      mimeType: "application/pdf",
+      preExtractedText: "مستخرج رسمي من السجل التجاري شركة ايمرلد رقم القيد 991122",
+    });
+
+    expect(result.modeUsed).toBe("groq-ocr");
+    expect(result.modelUsed).toBe("openai/gpt-oss-120b");
+    expect(result.data.register_number).toBe("991122");
   });
 
   it("keeps gemini-2.5-flash inside the 3-model cap even when multiple 3.x flash models are listed", async () => {
