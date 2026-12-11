@@ -81,7 +81,7 @@ const LAW_LABELS: Record<IncorporationLawType, string> = {
   commercial_law: "قانون التجارة رقم 17 لسنة 1999",
 };
 
-const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
+const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-right text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100";
 const labelClass = "block text-xs font-bold text-slate-700";
 
 function moneyWords(value: number): string {
@@ -102,8 +102,8 @@ function MoneyInput({ label, value, onChange, min = 0 }: {
     <label className={labelClass}>
       {label}
       <input type="number" min={min} step="0.01" value={value}
-        onChange={(event) => onChange(Number(event.target.value) || 0)} className={inputClass} />
-      <span className="mt-1 block text-[11px] font-medium leading-5 text-amber-800">{moneyWords(value)}</span>
+        onChange={(event) => onChange(Number(event.target.value) || 0)} className={`${inputClass} tabular-nums`} />
+      <span className="mt-1 block text-[11px] font-medium leading-5 text-blue-800">{moneyWords(value)}</span>
     </label>
   );
 }
@@ -296,11 +296,11 @@ export function IncorporationWizard({ initialId, initialData }: {
   function stepLabel(number: number, title: string) {
     return (
       <button type="button" onClick={() => setStep(number)}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2 text-start text-xs font-bold transition sm:px-3 ${step === number ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-amber-50"}`}>
-        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${step === number ? "bg-amber-500 text-slate-950" : "bg-slate-100"}`}>
+        className={`flex min-w-0 flex-1 items-center justify-center sm:justify-start gap-2 rounded-xl px-2 py-2 text-start text-xs font-bold transition sm:px-3 ${step === number ? "bg-blue-700 text-white shadow-sm" : "bg-white text-slate-600 hover:bg-blue-50"}`}>
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${step === number ? "bg-white text-blue-700" : number < step ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
           {number < step ? <Check className="h-4 w-4" /> : number}
         </span>
-        <span className="hidden sm:block">{title}</span>
+        <span className="hidden sm:block truncate">{title}</span>
       </button>
     );
   }
@@ -366,7 +366,7 @@ export function IncorporationWizard({ initialId, initialData }: {
           }} />
         <button type="button" onClick={() => uploadRefs.current[uploadKey]?.click()}
           disabled={ocrBusy === uploadKey}
-          className="mt-3 inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-60">
+          className="mt-3 inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-extrabold text-blue-800 hover:bg-blue-100 disabled:opacity-60">
           {ocrBusy === uploadKey ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
           مسح بطاقة/جواز
         </button>
@@ -405,7 +405,7 @@ export function IncorporationWizard({ initialId, initialData }: {
             event.currentTarget.value = "";
           }} />
         <button type="button" onClick={() => uploadRefs.current[uploadKey]?.click()} disabled={ocrBusy === uploadKey}
-          className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-amber-800 hover:underline">
+          className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-blue-700 hover:underline">
           {ocrBusy === uploadKey ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />} مسح بطاقة/جواز
         </button>
       </article>
@@ -415,23 +415,28 @@ export function IncorporationWizard({ initialId, initialData }: {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-4">
-        <nav aria-label="مراحل التأسيس" className="sticky top-2 z-20 flex gap-1 rounded-2xl border border-slate-200 bg-slate-100/95 p-1.5 shadow-sm backdrop-blur">
-          {stepLabel(1, "الكيان والبيانات")} {stepLabel(2, "رأس المال")} {stepLabel(3, "الأطراف والإدارة")} {stepLabel(4, "الفحص والحزمة")}
-        </nav>
+        <div className="sticky top-2 z-20 space-y-1.5 rounded-2xl border border-slate-200 bg-slate-100/95 p-1.5 shadow-sm backdrop-blur">
+          <nav aria-label="مراحل التأسيس" className="flex gap-1">
+            {stepLabel(1, "الكيان والبيانات")} {stepLabel(2, "رأس المال")} {stepLabel(3, "الأطراف والإدارة")} {stepLabel(4, "الفحص والحزمة")}
+          </nav>
+          <p className="px-2 text-center text-[11px] font-extrabold text-blue-800 sm:hidden">
+            المرحلة {step} من 4: {["الكيان والبيانات", "رأس المال والهيكل المالي", "الأطراف والإدارة", "الفحص وحزمة التأسيس"][step - 1]}
+          </p>
+        </div>
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-800">{error}</div>}
         {savedMessage && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">{savedMessage}</div>}
 
         {step === 1 && (
           <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <header><p className="text-xs font-extrabold text-amber-700">المرحلة 1 من 4</p><h1 className="mt-1 text-lg font-extrabold text-slate-900">اختيار الكيان والقانون والبيانات الأساسية</h1></header>
+            <header><p className="text-xs font-extrabold text-blue-700">المرحلة 1 من 4</p><h1 className="mt-1 text-lg font-extrabold text-slate-900">اختيار الكيان والقانون والبيانات الأساسية</h1></header>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {ENTITY_CARDS.map((card) => (
                 <button key={card.type} type="button" onClick={() => chooseEntity(card.type)}
-                  className={`rounded-2xl border p-4 text-start transition ${data.entityType === card.type ? "border-amber-500 bg-amber-50 ring-2 ring-amber-100" : "border-slate-200 hover:border-amber-300"}`}>
-                  <span className="flex items-center justify-between gap-2"><Building2 className="h-5 w-5 text-amber-700" />{data.entityType === card.type && <Check className="h-4 w-4 text-emerald-700" />}</span>
+                  className={`rounded-2xl border p-4 text-start transition ${data.entityType === card.type ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-100" : "border-slate-200 hover:border-blue-300"}`}>
+                  <span className="flex items-center justify-between gap-2"><Building2 className="h-5 w-5 text-blue-700" />{data.entityType === card.type && <Check className="h-4 w-4 text-emerald-700" />}</span>
                   <span className="mt-2 block text-sm font-extrabold text-slate-900">{card.title}</span>
                   <span className="mt-1 block text-xs leading-5 text-slate-600">{card.short}</span>
-                  <span className="mt-2 block rounded-lg bg-white/80 px-2 py-1 text-[11px] font-extrabold text-amber-900">المستند: {card.document}</span>
+                  <span className="mt-2 block rounded-lg bg-white/80 px-2 py-1 text-[11px] font-extrabold text-blue-900">المستند: {card.document}</span>
                 </button>
               ))}
             </div>
@@ -465,7 +470,7 @@ export function IncorporationWizard({ initialId, initialData }: {
                   event.currentTarget.value = "";
                 }} />
               <button type="button" onClick={() => uploadRefs.current.lease?.click()} disabled={ocrBusy === "lease"}
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-60">
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-blue-800 disabled:opacity-60">
                 {ocrBusy === "lease" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
                 مسح عقد الإيجار/التمليك
               </button>
@@ -484,7 +489,7 @@ export function IncorporationWizard({ initialId, initialData }: {
 
         {step === 2 && (
           <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <header><p className="text-xs font-extrabold text-amber-700">المرحلة 2 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">رأس المال والهيكل المالي</h2></header>
+            <header><p className="text-xs font-extrabold text-blue-700">المرحلة 2 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">رأس المال والهيكل المالي</h2></header>
             <div className="grid gap-4 md:grid-cols-2">
               {data.entityType === "jsc" && (
                 <>
@@ -530,12 +535,12 @@ export function IncorporationWizard({ initialId, initialData }: {
 
         {step === 3 && (
           <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <header><p className="text-xs font-extrabold text-amber-700">المرحلة 3 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">المؤسسون / الشركاء / المالك والإدارة</h2></header>
+            <header><p className="text-xs font-extrabold text-blue-700">المرحلة 3 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">المؤسسون / الشركاء / المالك والإدارة</h2></header>
             {validation.contractSectionsEnabled ? (
               <div className="space-y-3">
                 {data.founders.map((person, index) => personCard(person, index))}
                 {data.entityType !== "sole_proprietorship" && <button type="button" onClick={() => setField("founders", [...data.founders, { ...EMPTY_PERSON, partnerRole: data.entityType === "limited_partnership" ? "general_partner" : "partner" }])}
-                  className="inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-400 px-4 py-2 text-xs font-extrabold text-slate-700 hover:border-amber-500 hover:bg-amber-50"><Plus className="h-4 w-4" />إضافة مؤسس / شريك</button>}
+                  className="inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-400 px-4 py-2 text-xs font-extrabold text-slate-700 hover:border-blue-600 hover:bg-blue-50"><Plus className="h-4 w-4" />إضافة مؤسس / شريك</button>}
               </div>
             ) : (
               <div className="space-y-3">{personCard(data.founders[0] || EMPTY_PERSON, 0)}</div>
@@ -578,10 +583,10 @@ export function IncorporationWizard({ initialId, initialData }: {
 
         {step === 4 && (
           <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <header><p className="text-xs font-extrabold text-amber-700">المرحلة 4 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">الفحص القانوني ومراجعة حزمة التأسيس</h2></header>
-            <div className={`rounded-2xl border p-4 ${validation.legalViolations.length ? "border-rose-200 bg-rose-50" : validation.blockingErrors.length ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
+            <header><p className="text-xs font-extrabold text-blue-700">المرحلة 4 من 4</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">الفحص القانوني ومراجعة حزمة التأسيس</h2></header>
+            <div className={`rounded-2xl border p-4 ${validation.blockingErrors.length ? "border-rose-200 bg-rose-50" : "border-emerald-200 bg-emerald-50"}`}>
               <h3 className="text-sm font-extrabold text-slate-900">الفحوصات الإلزامية ({validation.blockingErrors.length})</h3>
-              {validation.blockingErrors.length ? <ul className={`mt-2 list-disc space-y-1 ps-5 text-xs font-semibold leading-5 ${validation.legalViolations.length ? "text-rose-800" : "text-amber-900"}`}>{validation.blockingErrors.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="mt-2 text-xs font-bold text-emerald-800">لا توجد موانع بحسب قواعد الفحص المدمجة.</p>}
+              {validation.blockingErrors.length ? <ul className="mt-2 list-disc space-y-1 ps-5 text-xs font-semibold leading-5 text-rose-800">{validation.blockingErrors.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="mt-2 text-xs font-bold text-emerald-800">لا توجد موانع بحسب قواعد الفحص المدمجة.</p>}
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <h3 className="text-sm font-extrabold text-slate-900">تنبيهات قانونية وإجرائية ({validation.legalWarnings.length})</h3>
@@ -595,7 +600,7 @@ export function IncorporationWizard({ initialId, initialData }: {
               </div>
               <div className="rounded-2xl border border-slate-200 p-4">
                 <h3 className="text-sm font-extrabold text-slate-900">ملفات DOCX المحددة لهذا الكيان</h3>
-                <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-700">{docxFiles.map((file) => <li key={file} className="flex items-center gap-2"><FilePlus2 className="h-4 w-4 shrink-0 text-amber-700" />{file}</li>)}</ul>
+                <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-700">{docxFiles.map((file) => <li key={file} className="flex items-center gap-2"><FilePlus2 className="h-4 w-4 shrink-0 text-blue-700" />{file}</li>)}</ul>
                 <p className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">تُنشأ ملفات DOCX المدرجة بعد اجتياز الموانع الإلزامية، وتُنزل الحزمة مباشرة أو تحفظ مشفرة إذا كان التخزين الآمن مهيأً.</p>
               </div>
             </div>
@@ -618,14 +623,12 @@ export function IncorporationWizard({ initialId, initialData }: {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button type="button" onClick={() => setStep((current) => Math.max(1, current - 1))} disabled={step === 1}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 disabled:opacity-40"><ChevronRight className="h-4 w-4" />السابق</button>
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ChevronRight className="h-4 w-4" />السابق</button>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void saveDraft()} disabled={saving}
-              className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-xs font-extrabold text-amber-950 disabled:opacity-60">{saving ? "جارٍ الحفظ..." : "حفظ المسودة"}</button>
             {step < 4 ? <button type="button" onClick={() => setStep((current) => Math.min(4, current + 1))}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400">التالي<ChevronLeft className="h-4 w-4" /></button>
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600">التالي<ChevronLeft className="h-4 w-4" /></button>
               : <button type="button" onClick={() => { void saveDraft().then(() => router.refresh()); }}
-                className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800">حفظ ومراجعة الملفات</button>}
+                className="rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600">حفظ ومراجعة الملفات</button>}
           </div>
         </div>
       </div>
@@ -651,7 +654,7 @@ export function IncorporationWizard({ initialId, initialData }: {
                 : "لا توجد موانع آلية"}
         </div>
         <button type="button" onClick={() => void saveDraft()} disabled={saving}
-          className="w-full rounded-xl bg-slate-900 px-4 py-3 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-50">
+          className="w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-extrabold text-blue-800 hover:bg-blue-100 disabled:opacity-50">
           {saving ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : "حفظ مسودة التأسيس"}
         </button>
         <p className="text-[11px] leading-5 text-slate-500">الانتقال إلى مرحلة أخرى لا يحفظ البيانات تلقائياً؛ استخدم زر الحفظ لحفظ المسودة.</p>

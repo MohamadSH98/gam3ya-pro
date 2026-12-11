@@ -1,24 +1,26 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Building2, FilePlus2, FileText, Plus, ShieldCheck } from "lucide-react";
+import { Building2, CheckCircle2, FilePlus2, FileText, Settings2, ShieldCheck } from "lucide-react";
 import { createClient, getAuthenticatedContext } from "@/lib/supabase/server";
 import { OnboardingChecklist } from "@/components/ui/OnboardingChecklist";
+import { formatAuditActionAr, formatAuditEntityAr } from "@/lib/security/audit-labels";
+import { COMPANY_TYPE_LABELS, type CompanyType } from "@/types/legal";
 
-const ENTITY_TYPE_LABELS: Record<string, string> = {
-  llc: "ش.ذ.م.م",
-  opc: "شخص واحد",
-  jsc: "مساهمة مصرية",
-  general_partnership: "تضامن",
-  limited_partnership: "توصية بسيطة",
-  sole_proprietorship: "منشأة فردية",
-  foreign_branch: "فرع أجنبي",
-};
+function cleanGreetingName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 2 && parts[0] === parts[1]) {
+    return parts[0];
+  }
+  return fullName.trim() || "سيادتكم";
+}
 
 export default async function DashboardHomePage() {
   const auth = await getAuthenticatedContext();
   if (!auth) {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     redirect(user ? "/setup" : "/login");
   }
 
@@ -43,7 +45,7 @@ export default async function DashboardHomePage() {
           .from("audit_logs")
           .select("id, action, entity_type, created_at, ip_address")
           .order("created_at", { ascending: false })
-          .limit(8)
+          .limit(6)
       : Promise.resolve({ data: null }),
     auth.supabase.from("firms").select("fixed_data").eq("id", auth.profile.firm_id).single(),
   ]);
@@ -61,55 +63,39 @@ export default async function DashboardHomePage() {
   const assemblyCount = assembliesCountRes.count ?? 0;
   const incorporationCount = incorporationsCountRes.count ?? 0;
   const recentCompanies = recentCompaniesRes.data || [];
+  const greetingName = cleanGreetingName(auth.profile.full_name);
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-800">
-            أهلاً بك، {auth.profile.full_name} 👋
+          <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            أهلاً بك، {greetingName}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            لوحة التحكم الرئيسية — متوافقة مع قانون الشركات 159 لسنة 1981 (المعدّل بالقانون 4 لسنة 2018) وقانون الاستثمار 72 لسنة 2017
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+            لوحة التحكم — متوافقة مع قانون الشركات 159/1981 (المعدّل بـ 4/2018) وقانون الاستثمار 72/2017
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/companies/new"
-            className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-bold flex items-center gap-2 transition-colors"
+            className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50 sm:text-sm"
           >
-            <Building2 className="w-4 h-4 text-blue-700" />
-            <span>إضافة شركة (قراءة ذكية)</span>
+            <Building2 className="h-4 w-4 text-blue-700" />
+            <span>إضافة شركة (OCR)</span>
           </Link>
           <Link
             href="/assemblies/new"
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white text-sm font-bold flex items-center gap-2 shadow-md shadow-blue-700/15 transition-all"
+            className="flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-700/15 transition-all hover:from-blue-600 hover:to-indigo-600 sm:text-sm"
           >
-            <FilePlus2 className="w-4 h-4" />
-            <span>إنشاء جمعية جديدة</span>
+            <FilePlus2 className="h-4 w-4" />
+            <span>كتابة جمعية جديدة</span>
           </Link>
         </div>
       </div>
 
-      {/* Alert: Settings not complete */}
-      {!firmConfigured && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-bold text-amber-800">أكمل ثوابت المكتب والتفويضات</p>
-            <p className="text-xs sm:text-sm text-amber-700 mt-0.5">
-              أضف بيانات أمين السر والفارزين والمفوضين ومراقب الحسابات لإدراجها تلقائياً في المحاضر.
-            </p>
-          </div>
-          <Link
-            href="/settings"
-            className="px-4 py-2 bg-amber-600 text-white rounded-lg text-xs sm:text-sm font-bold hover:bg-amber-700 transition-colors"
-          >
-            إكمال الإعدادات
-          </Link>
-        </div>
-      )}
-
+      {/* Onboarding Checklist */}
       <OnboardingChecklist
         firmConfigured={firmConfigured}
         companyCount={companyCount}
@@ -117,71 +103,86 @@ export default async function DashboardHomePage() {
       />
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
-              <Building2 className="w-6 h-6 text-blue-700" />
-            </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/companies"
+          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
+        >
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+            <Building2 className="h-5 w-5" />
           </div>
-          <p className="text-3xl font-extrabold text-slate-800 tabular-nums">{companyCount}</p>
-          <p className="text-sm text-slate-500 mt-1">شركة مسجلة</p>
-        </div>
+          <p className="text-2xl font-extrabold tabular-nums text-slate-900 sm:text-3xl">
+            {companyCount}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-slate-500">شركة مسجلة في مكتبك</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center">
-              <FileText className="w-6 h-6 text-emerald-700" />
-            </div>
+        <Link
+          href="/assemblies"
+          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
+        >
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <FileText className="h-5 w-5" />
           </div>
-          <p className="text-3xl font-extrabold text-slate-800 tabular-nums">{assemblyCount}</p>
-          <p className="text-sm text-slate-500 mt-1">جمعية تم توليدها</p>
-        </div>
+          <p className="text-2xl font-extrabold tabular-nums text-slate-900 sm:text-3xl">
+            {assemblyCount}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-slate-500">جمعية تم توليدها</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center">
-              <FilePlus2 className="w-6 h-6 text-indigo-700" />
-            </div>
+        <Link
+          href="/incorporations"
+          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
+        >
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+            <FilePlus2 className="h-5 w-5" />
           </div>
-          <p className="text-3xl font-extrabold text-slate-800 tabular-nums">{incorporationCount}</p>
-          <p className="text-sm text-slate-500 mt-1">ملف تأسيس مسجل</p>
-        </div>
+          <p className="text-2xl font-extrabold tabular-nums text-slate-900 sm:text-3xl">
+            {incorporationCount}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-slate-500">ملف تأسيس مسجل</p>
+        </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
-              <Plus className="w-6 h-6 text-purple-700" />
-            </div>
-          </div>
-          <Link
-            href="/assemblies/new"
-            className="text-lg font-extrabold text-blue-700 hover:text-blue-800 block"
+        <Link
+          href="/settings"
+          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
+        >
+          <div
+            className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl ${
+              firmConfigured ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+            }`}
           >
-            إنشاء جمعية جديدة ←
-          </Link>
-          <p className="text-sm text-slate-500 mt-1">توليد حزمة Word كاملة</p>
-        </div>
+            {firmConfigured ? <CheckCircle2 className="h-5 w-5" /> : <Settings2 className="h-5 w-5" />}
+          </div>
+          <p className="text-base font-extrabold text-slate-900">
+            {firmConfigured ? "ثوابت المكتب جاهزة ✓" : "أكمل ثوابت المكتب"}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {firmConfigured
+              ? "يتم إدراج الفريق والمراقب تلقائياً"
+              : "أمين السر، الفارزين، والمفوضين ←"}
+          </p>
+        </Link>
       </div>
 
       {/* Recent Companies */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
-        <div className="p-5 sm:p-6 border-b border-slate-200 flex justify-between items-center">
-          <h2 className="text-lg font-bold text-slate-800">آخر الشركات</h2>
-          <Link href="/companies" className="text-sm font-semibold text-blue-700 hover:underline">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 p-5">
+          <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">آخر الشركات</h2>
+          <Link href="/companies" className="text-xs font-bold text-blue-700 hover:underline sm:text-sm">
             عرض الكل
           </Link>
         </div>
 
         {recentCompanies.length === 0 ? (
-          <div className="p-12 text-center">
-            <Building2 className="w-14 h-14 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-500 mb-4">لا توجد شركات مسجلة بعد</p>
+          <div className="p-10 text-center">
+            <Building2 className="mx-auto mb-3 h-12 w-12 text-slate-300" />
+            <p className="mb-4 text-sm text-slate-500">لا توجد شركات مسجلة في مكتبك بعد</p>
             <Link
               href="/companies/new"
-              className="inline-block px-6 py-2.5 bg-blue-700 text-white rounded-xl font-semibold hover:bg-blue-800 transition-colors text-sm"
+              className="inline-block rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-800 sm:text-sm"
             >
-              أضف أول شركة
+              أضف أول شركة (بالقراءة الذكية OCR)
             </Link>
           </div>
         ) : (
@@ -190,16 +191,17 @@ export default async function DashboardHomePage() {
               <Link
                 key={company.id}
                 href="/companies"
-                className="flex items-center justify-between p-4 sm:px-6 hover:bg-slate-50 transition-colors"
+                className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50 sm:px-5"
               >
-                <div>
-                  <p className="font-bold text-slate-800">{company.name_ar}</p>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    سجل تجاري: {company.register_number || "—"} - {company.register_office || "هيئة الاستثمار"}
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-slate-900">{company.name_ar}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    سجل تجاري: {company.register_number || "—"} —{" "}
+                    {company.register_office || "هيئة الاستثمار"}
                   </p>
                 </div>
-                <span className="inline-block px-3 py-1 text-xs font-bold rounded-full bg-blue-50 text-blue-700 shrink-0">
-                  {ENTITY_TYPE_LABELS[company.company_type] || company.company_type}
+                <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                  {COMPANY_TYPE_LABELS[company.company_type as CompanyType] || company.company_type}
                 </span>
               </Link>
             ))}
@@ -209,38 +211,42 @@ export default async function DashboardHomePage() {
 
       {/* Admin Audit Log */}
       {auth.isAdmin && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              آخر عمليات الأمان والتوثيق (Audit Log)
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <ShieldCheck className="h-5 w-5 text-emerald-600" />
+              <span>آخر عمليات الأمان والتوثيق</span>
             </h2>
             <Link href="/audit-logs" className="text-xs font-bold text-blue-700 hover:underline">
               عرض السجل بالكامل
             </Link>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[520px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                <tr className="border-b border-slate-200 text-xs text-slate-500">
                   <th className="py-2 text-start">العملية</th>
                   <th className="py-2 text-start">الكيان</th>
-                  <th className="py-2 text-start">عنوان IP</th>
                   <th className="py-2 text-start">التوقيت</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(recentLogsRes.data || []).map((log) => (
                   <tr key={log.id}>
-                    <td className="py-2.5 font-bold text-slate-800">{log.action}</td>
-                    <td className="py-2.5 text-slate-600">{log.entity_type || "-"}</td>
-                    <td className="py-2.5 text-slate-500 font-mono text-xs" dir="ltr">{log.ip_address || "-"}</td>
-                    <td className="py-2.5 text-slate-500 text-xs">{new Date(log.created_at).toLocaleString("ar-EG")}</td>
+                    <td className="py-2.5 text-xs font-bold text-slate-800 sm:text-sm">
+                      {formatAuditActionAr(log.action)}
+                    </td>
+                    <td className="py-2.5 text-xs text-slate-600">
+                      {formatAuditEntityAr(log.entity_type)}
+                    </td>
+                    <td className="py-2.5 text-xs text-slate-500">
+                      {new Date(log.created_at).toLocaleString("ar-EG")}
+                    </td>
                   </tr>
                 ))}
                 {(!recentLogsRes.data || recentLogsRes.data.length === 0) && (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-slate-400">
+                    <td colSpan={3} className="py-6 text-center text-slate-400">
                       لا توجد عمليات مسجلة بعد.
                     </td>
                   </tr>

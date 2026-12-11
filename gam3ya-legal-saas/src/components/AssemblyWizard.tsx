@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeftRight,
   BadgeCheck,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CircleDollarSign,
   Download,
   FileArchive,
@@ -317,6 +321,7 @@ export function AssemblyWizard({
   const initialToday = getTodayDate();
 
   const [selectedId, setSelectedId] = useState(initialId);
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [assemblyType, setAssemblyType] = useState<"extraordinary" | "ordinary">("extraordinary");
   const [fiscalYear, setFiscalYear] = useState(String(new Date().getFullYear() - 1));
   const [userConfirmed, setUserConfirmed] = useState(false);
@@ -396,8 +401,34 @@ export function AssemblyWizard({
   const selectedCompany = company;
   if (!selectedCompany) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-        يرجى إضافة شركة واحدة على الأقل قبل إنشاء جمعية أو تعديل قانوني.
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-8 shadow-sm sm:p-12">
+        <div className="mx-auto flex max-w-md flex-col items-center text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+            <Building2 className="h-7 w-7" />
+          </span>
+          <h2 className="mt-4 text-base font-extrabold text-slate-900">
+            أضف شركة أولاً لبدء كتابة الجمعية
+          </h2>
+          <p className="mt-1.5 text-sm leading-6 text-slate-500">
+            يتطلب توليد محضر الجمعية وعقد التعديل وجود ملف شركة مسجل في مكتبك (يمكنك استخراج
+            بياناتها آلياً من السجل التجاري عبر OCR).
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/companies/new"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600"
+            >
+              <Plus className="h-4 w-4" />
+              <span>إضافة أول شركة (قراءة ذكية OCR)</span>
+            </Link>
+            <Link
+              href="/knowledge/assemblies"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              تصفح دليل الجمعيات
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -1032,1001 +1063,1624 @@ export function AssemblyWizard({
     }
   }
 
-  return (
-    <div dir="rtl">
-      <nav aria-label="مراحل إنشاء الجمعية" className="sticky top-14 z-20 mb-5 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm backdrop-blur lg:top-0">
-        {[
-          ["assembly-stage-1", "1. الشركة والأمر السريع"],
-          ["assembly-stage-2", "2. التعديلات"],
-          ["assembly-stage-3", "3. الانعقاد والنصاب"],
-          ["assembly-stage-4", "4. المعاينة والحزمة"],
-        ].map(([id, label]) => (
-          <a key={id} href={`#${id}`} className="shrink-0 rounded-xl px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-amber-50 hover:text-slate-900">
-            {label}
-          </a>
-        ))}
-      </nav>
-      <div className="grid grid-cols-1 gap-6 pb-20 lg:grid-cols-12 lg:pb-0">
-      <div className="lg:col-span-7 space-y-5">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-extrabold text-slate-900">نوع الجمعية العامة</h2>
-            <span className="text-[11px] font-bold text-slate-500">اختر عادية (سنوية) أو غير عادية (تعديلات عقد)</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setAssemblyType("extraordinary")}
-              className={`p-3 rounded-xl border text-right transition ${
-                assemblyType === "extraordinary"
-                  ? "border-amber-500 bg-amber-50 text-slate-900"
-                  : "border-slate-200 bg-slate-50 text-slate-700"
-              }`}
-            >
-              <p className="text-xs font-extrabold">جمعية عامة غير عادية (تعديلات العقد)</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">تعديل الاسم، الغرض، الحصص، رأس المال، المديرين، المقر أو المراقب</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAssemblyType("ordinary")}
-              className={`p-3 rounded-xl border text-right transition ${
-                assemblyType === "ordinary"
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                  : "border-slate-200 bg-slate-50 text-slate-700"
-              }`}
-            >
-              <p className="text-xs font-extrabold">جمعية عامة عادية (سنوية — قرار 270/2023)</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">اعتماد القوائم المالية، إبراء الذمة، الأرباح، ومراقب الحسابات (مهلة 21 يوماً)</p>
-            </button>
-          </div>
-          {assemblyType === "ordinary" && (
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <label className="text-xs font-bold text-slate-700">
-                السنة المالية محل الاعتماد:
-                <input
-                  type="text"
-                  value={fiscalYear}
-                  onChange={(e) => setFiscalYear(e.target.value)}
-                  dir="ltr"
-                  className="mr-2 w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
-                />
-              </label>
-              <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
-                تنبيه م 203 لائحة: دعوة الجمعية العادية قبل الانعقاد بـ 21 يوماً على الأقل (أو حضور 100%).
-              </span>
-            </div>
-          )}
-        </section>
+  const stepTitles: [string, string, string, string] = [
+    "الشركة ونوع الجمعية",
+    assemblyType === "ordinary" ? "بنود العادية والسنة المالية" : "التعديلات المطلوبة",
+    isOpc ? "تاريخ القرار والخيارات" : "الانعقاد والحضور والنصاب",
+    "المعاينة والتوليد",
+  ];
 
-        <section id="assembly-stage-1" className="rounded-2xl border border-violet-200 bg-gradient-to-l from-violet-50 to-white p-5 shadow-sm" aria-labelledby="quick-command-title">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-700" aria-hidden="true" />
-            <h2 id="quick-command-title" className="text-sm font-extrabold text-slate-900">
-              شريط الأمر السريع (مساعد التعبئة الذكي)
-            </h2>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-slate-600">
-            اكتب التعديل المطلوب وسيتم تعبئة الخانات المناسبة فقط، مع بقاء الصياغة القانونية ثابتة ومعتمدة.
-          </p>
-          <textarea
-            value={quickCommand}
-            onChange={(event) => setQuickCommand(event.target.value)}
-            rows={2}
-            maxLength={2000}
-            placeholder="مثال: زوّد رأس المال لنص مليون جنيه وغيّر المقر لمدينة نصر"
-            className="mt-3 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
-          />
-          <div className="mt-2 flex flex-wrap gap-2" aria-label="أمثلة للأمر السريع">
-            <button type="button" onClick={() => setQuickCommand("زوّد رأس المال إلى 500 ألف جنيه مع توزيع الزيادة حسب نسب الشركاء الحالية")} className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-bold text-violet-800 transition hover:bg-violet-100">
-              زيادة رأس المال
-            </button>
-            <button type="button" onClick={() => setQuickCommand("غيّر مقر الشركة إلى مدينة نصر - القاهرة")} className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-bold text-violet-800 transition hover:bg-violet-100">
-              تغيير المقر
-            </button>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={fillFromQuickCommand}
-              disabled={parsingQuickCommand}
-              className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-violet-800 disabled:cursor-wait disabled:opacity-60"
+  return (
+    <div dir="rtl" className="space-y-5">
+      {/* Clickable 4-Step Horizontal Stepper */}
+      <div className="sticky top-14 z-20 space-y-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-sm backdrop-blur lg:top-2">
+        <nav aria-label="مراحل إنشاء الجمعية" className="flex gap-1.5">
+          {([1, 2, 3, 4] as const).map((stepNum) => {
+            const active = activeStep === stepNum;
+            const completed = stepNum < activeStep;
+            return (
+              <button
+                key={stepNum}
+                type="button"
+                onClick={() => setActiveStep(stepNum)}
+                className={`flex min-w-0 flex-1 items-center justify-center sm:justify-start gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-bold transition ${
+                  active
+                    ? "bg-blue-700 text-white shadow-sm"
+                    : completed
+                      ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      : "bg-slate-50 text-slate-600 hover:bg-blue-50 hover:text-blue-700"
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
+                    active
+                      ? "bg-white text-blue-700"
+                      : completed
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white text-slate-600 border border-slate-200"
+                  }`}
+                >
+                  {completed ? <Check className="h-3.5 w-3.5" /> : stepNum}
+                </span>
+                <span className="hidden truncate sm:block">{stepTitles[stepNum - 1]}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <p className="text-center text-[11px] font-extrabold text-blue-800 sm:hidden">
+          المرحلة {activeStep} من 4: {stepTitles[activeStep - 1]}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-6 pb-20 lg:grid-cols-12 lg:pb-0">
+        <div className="space-y-5 lg:col-span-8">
+          {/* Commercial Register 90-day alert */}
+          {isCommercialRegisterOver90Days(activeCompany.register_date) ? (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-bold leading-6 text-amber-900"
             >
-              {parsingQuickCommand
-                ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                : <Sparkles className="h-4 w-4" aria-hidden="true" />}
-              تعبئة الخانات تلقائياً
-            </button>
-            <span className="text-[11px] text-slate-500">ستتم مراجعة البيانات قبل توليد الملفات.</span>
-          </div>
-          {quickCommandError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{quickCommandError}</p>}
-          {attachmentScanError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{attachmentScanError}</p>}
-          {showAutoFillNotice && (
-            <p role="status" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold leading-relaxed text-amber-900">
-              تمت تعبئة الخانات آلياً من الأمر السريع — يرجى مراجعة الأرقام والأسماء بدقة قبل توليد الملفات
-            </p>
+              {COMMERCIAL_REGISTER_WARNING}
+            </div>
+          ) : activeCompany.register_date ? (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800"
+            >
+              مستخرج السجل التجاري ضمن مدة 90 يوماً من تاريخ إصداره.
+            </div>
+          ) : (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900"
+            >
+              تاريخ مستخرج السجل التجاري غير مسجل؛ حدّث بيانات الشركة للتحقق من مدة 90 يوماً.
+            </div>
           )}
-        </section>
-        {isCommercialRegisterOver90Days(activeCompany.register_date) ? (
-          <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold leading-6 text-amber-900">
-            {COMMERCIAL_REGISTER_WARNING}
-          </div>
-        ) : activeCompany.register_date ? (
-          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-            مستخرج السجل التجاري ضمن مدة 90 يوماً من تاريخ إصداره.
-          </div>
-        ) : (
-          <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
-            تاريخ مستخرج السجل التجاري غير مسجل؛ حدّث بيانات الشركة للتحقق من مدة 90 يوماً.
-          </div>
-        )}
-        <div id="assembly-company" className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-extrabold text-slate-900">
-            {isOpc ? "المرحلة 1: اختيار الشركة والأمر السريع — قرار مالك الشركة" : "المرحلة 1: اختيار الشركة والأمر السريع"}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-600 mb-1">الشركة / الكيان القانوني</label>
-              <select value={selectedId} onChange={(e) => handleSelectCompany(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name_ar} — {COMPANY_TYPE_LABELS[c.company_type]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-              <h3 className="text-xs font-extrabold text-slate-800">
-                {isOpc ? "المرحلة 3: تفاصيل قرار مالك الشركة" : "المرحلة 3: تفاصيل الانعقاد والحضور والنصاب"}
-              </h3>
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-800">تعبئة تلقائية — قابل للتعديل</span>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">{isOpc ? "تاريخ القرار" : "تاريخ الانعقاد"}</label>
-              <input type="date" value={assemblyDate} onBlur={() => { if (!assemblyDate) setAssemblyDate(getTodayDate()); }} onChange={(e) => setAssemblyDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            {!isOpc && (
-              <>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">وقت الاجتماع</label>
-                  <input type="time" value={assemblyTime} onBlur={() => { if (!assemblyTime) setAssemblyTime("12:00"); }} onChange={(e) => setAssemblyTime(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+
+          {/* STEP 1: Company, Type & Quick Command */}
+          {activeStep === 1 && (
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <header>
+                <p className="text-xs font-extrabold text-blue-700">المرحلة 1 من 4</p>
+                <h2 className="mt-1 text-base font-extrabold text-slate-900">
+                  اختيار الشركة ونوع الجمعية العامة
+                </h2>
+              </header>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  الشركة / الكيان القانوني *
+                </label>
+                <select
+                  value={selectedId}
+                  onChange={(e) => handleSelectCompany(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
+                >
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name_ar} — {COMPANY_TYPE_LABELS[c.company_type]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700">نوع الجمعية المطلوبة</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setAssemblyType("extraordinary")}
+                    className={`rounded-xl border p-4 text-right transition ${
+                      assemblyType === "extraordinary"
+                        ? "border-blue-600 bg-blue-50/70 text-slate-900 ring-2 ring-blue-100"
+                        : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-blue-300"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                      جمعية عامة غير عادية (تعديلات العقد)
+                    </p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-600">
+                      تعديل الاسم، الغرض، الحصص، رأس المال، المديرين، المقر أو مراقب الحسابات
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssemblyType("ordinary")}
+                    className={`rounded-xl border p-4 text-right transition ${
+                      assemblyType === "ordinary"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-100"
+                        : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-emerald-300"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                      جمعية عامة عادية (سنوية — قرار 270/2023)
+                    </p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-600">
+                      اعتماد القوائم المالية، إبراء الذمة، توزيع الأرباح، ومراقب الحسابات (مهلة 21 يوماً)
+                    </p>
+                  </button>
                 </div>
-                {isMeetingCompany && !fullCapitalAttendance && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ توجيه الدعوات</label>
-                    <input type="date" value={invitationDate} onChange={(e) => setInvitationDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                  </div>
-                )}
-                {activeCompany.company_type === "jsc" && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">نوع الاجتماع</label>
-                    <select value={meetingNumber} onChange={(e) => setMeetingNumber(Number(e.target.value) as 1 | 2)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                      <option value={1}>الاجتماع الأول</option>
-                      <option value={2}>الاجتماع الثاني</option>
-                    </select>
-                  </div>
-                )}
-                <div className="md:col-span-2 space-y-2">
-                  <label className="block text-xs font-bold text-slate-600">مكان انعقاد الاجتماع</label>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" aria-pressed={locationType === "company"} onClick={() => { setLocationType("company"); setMeetingLocation(company.address || ""); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${locationType === "company" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
-                      مقر الشركة الرئيسي
-                    </button>
-                    <button type="button" disabled={!firmAddress} aria-pressed={locationType === "firm"} onClick={() => { setLocationType("firm"); setMeetingLocation(firmAddress); }} className={`rounded-lg px-3 py-1.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${locationType === "firm" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`}>
-                      مقر مكتب المحاماة
-                    </button>
-                  </div>
-                  <input value={meetingLocation} onChange={(e) => setMeetingLocation(e.target.value)} placeholder="عنوان مكان انعقاد الاجتماع" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">رئيس الاجتماع</label>
-                  <select value={callingManagerId} onChange={(e) => setCallingManagerId(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                    {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">أمين السر</label>
-                  <input value={secretary} onChange={(e) => setSecretary(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الأول</label>
-                  <input value={teller1} onChange={(e) => setTeller1(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">فارز الأصوات الثاني</label>
-                  <input value={teller2} onChange={(e) => setTeller2(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                </div>
-                <div id="assembly-stage-3" className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-700">الحضور: {attendingPct}% ({attendingPartners.length} من {registeredPartners.length})</p>
-                    {registeredPartners.length > 0 && (
+              </div>
+
+              {/* Optional Collapsible Quick Command */}
+              {assemblyType === "extraordinary" && (
+                <details className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-extrabold text-indigo-900 [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-indigo-700" />
+                      <span>مساعد التعبئة الذكي السريع (اختياري)</span>
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                      اكتب التعديل بلغة طبيعية
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
+                    <textarea
+                      value={quickCommand}
+                      onChange={(event) => setQuickCommand(event.target.value)}
+                      rows={2}
+                      maxLength={2000}
+                      placeholder="مثال: زوّد رأس المال لنص مليون جنيه وغيّر المقر لمدينة نصر"
+                      className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                    />
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          const nextIds = attendingPartnerIds.length === registeredPartners.length
-                            ? []
-                            : registeredPartners.map((partner) => partner.id);
-                          setAttendingPartnerIds(nextIds);
-                          setApprovingPartnerIds(nextIds);
-                        }}
-                        className="text-xs font-bold text-amber-700 hover:underline"
+                        onClick={() =>
+                          setQuickCommand(
+                            "زوّد رأس المال إلى 500 ألف جنيه مع توزيع الزيادة حسب نسب الشركاء الحالية",
+                          )
+                        }
+                        className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
                       >
-                        {attendingPartnerIds.length === registeredPartners.length ? "إلغاء تحديد الجميع" : "تحديد الجميع"}
+                        زيادة رأس المال
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickCommand("غيّر مقر الشركة إلى مدينة نصر - القاهرة")}
+                        className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                      >
+                        تغيير المقر
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={fillFromQuickCommand}
+                        disabled={parsingQuickCommand}
+                        className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-blue-800 disabled:opacity-60"
+                      >
+                        {parsingQuickCommand ? (
+                          <LoaderCircle className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-4 w-4" />
+                        )}
+                        <span>تعبئة الخانات تلقائياً</span>
+                      </button>
+                      <span className="text-[11px] text-slate-500">
+                        ستتم مراجعة البيانات قبل التوليد.
+                      </span>
+                    </div>
+                    {quickCommandError && (
+                      <p role="alert" className="text-xs font-bold text-rose-700">
+                        {quickCommandError}
+                      </p>
+                    )}
+                    {showAutoFillNotice && (
+                      <p
+                        role="status"
+                        className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold leading-relaxed text-amber-900"
+                      >
+                        تمت تعبئة الخانات آلياً من الأمر السريع — يرجى الانتقال للمرحلة التالية
+                        ومراجعة الأرقام والأسماء بدقة.
+                      </p>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600">تعبئة تلقائية — قابل للتعديل</span>
-                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
-                      quorumMet ? "bg-emerald-100 text-emerald-800" :
-                        quorumIssue?.level === "error" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"
-                    }`}>
-                      {quorumMet ? "النصاب مستوفى" : quorumIssue?.level === "error" ? "النصاب غير مستوفى" : "النصاب يحتاج مراجعة"}
-                    </span>
+                </details>
+              )}
+
+              <div className="flex justify-end border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(2)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600"
+                >
+                  <span>التالي: {stepTitles[1]}</span>
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 2: Amendments (Extraordinary) OR Agenda/Fiscal Year (Ordinary) */}
+          {activeStep === 2 && (
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              {assemblyType === "ordinary" ? (
+                <>
+                  <header>
+                    <p className="text-xs font-extrabold text-emerald-700">المرحلة 2 من 4</p>
+                    <h2 className="mt-1 text-base font-extrabold text-slate-900">
+                      إعدادات الجمعية العامة العادية (قرار 270 لسنة 2023)
+                    </h2>
+                  </header>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="text-xs font-bold text-slate-700">
+                      السنة المالية محل الاعتماد *
+                      <input
+                        type="text"
+                        value={fiscalYear}
+                        onChange={(e) => setFiscalYear(e.target.value)}
+                        dir="ltr"
+                        className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold"
+                      />
+                    </label>
+                    <div className="flex items-end">
+                      <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                        <strong>تنبيه م 203 لائحة:</strong> دعوة الجمعية العادية قبل الانعقاد بـ 21
+                        يوماً على الأقل (أو حضور 100% من رأس المال).
+                      </div>
+                    </div>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="نسبة الحضور مقارنة بالحد القانوني" aria-valuenow={Math.min(100, attendingPct)} aria-valuemin={0} aria-valuemax={100}>
-                    <div className={`h-full rounded-full transition-all duration-500 ${
-                      quorumMet ? "bg-emerald-500" : quorumIssue?.level === "error" ? "bg-rose-500" : "bg-amber-500"
-                    }`} style={{ width: `${Math.min(100, attendingPct)}%` }} />
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                    <p className="text-xs font-extrabold text-slate-900">
+                      البنود المدرجة تلقائياً في محضر الجمعية العادية:
+                    </p>
+                    <ul className="space-y-1.5 text-xs text-slate-700">
+                      {[
+                        "اعتماد القوائم المالية والحسابات الختامية عن السنة المالية " + fiscalYear,
+                        "تقرير مراقب الحسابات وتقرير الإدارة / مجلس الإدارة",
+                        "إبراء ذمة المديرين / أعضاء مجلس الإدارة",
+                        "تجديد تعيين مراقب الحسابات وتحديد أتعابه والموافقة على توزيع أو ترحيل الأرباح",
+                        "تذييل المحضر بالإقرار الوارد بقرار الرئيس التنفيذي للهيئة رقم 270 لسنة 2023",
+                      ].map((item, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <p className="text-[11px] leading-5 text-slate-500">
-                    {activeCompany.company_type === "llc"
-                      ? "النصاب يتطلب حضور أغلبية الشركاء عدداً، على أن يمثل الحضور 75% على الأقل من رأس المال."
-                      : `الحد القانوني للحضور: ${quorumTarget}% من الأسهم للاجتماع ${meetingNumber === 1 ? "الأول" : "الثاني"}.`}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {baseEffectiveNewPartners.map((partner) => (
-                      <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
+                </>
+              ) : (
+                <>
+                  <header>
+                    <p className="text-xs font-extrabold text-blue-700">المرحلة 2 من 4</p>
+                    <h2 className="mt-1 text-base font-extrabold text-slate-900">
+                      التعديلات المطلوبة (إجراءات هيئة الاستثمار)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      اختر إجراءً أو أكثر ثم أدخل بيانات التعديل بدقة
+                    </p>
+                  </header>
+
+                  {availablePresets.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                      {availablePresets.map((preset) => {
+                        const active = selectedPresets.includes(preset.id);
+                        const PresetIcon = {
+                          headquarters: Building2,
+                          management: Users,
+                          purpose: Target,
+                          name: BadgeCheck,
+                          capital_increase: CircleDollarSign,
+                          share_transfer: ArrowLeftRight,
+                        }[preset.id];
+                        const guidance = {
+                          headquarters:
+                            "تحقق من تطابق العنوان الجديد مع مستند مقر صالح ووروده بصياغة متسقة.",
+                          management:
+                            "راجع اسم المدير وبيانات هويته وقرار تعيينه أو عزله وصلاحيات التوقيع.",
+                          purpose:
+                            "راجع توافق النشاط المطلوب مع الأنشطة المقيدة أو الغرف الصناعية الـ 19.",
+                          name: "راجع الاسم المقترح وشهادة عدم الالتباس وتطابقه مع التعديل المطلوب.",
+                          capital_increase:
+                            "طابق مقدار الزيادة وعدد الحصص أو الأسهم ومستندات الإيداع والرقابة المالية.",
+                          share_transfer:
+                            "طابق بيانات المتنازل والمتنازل إليه وعدد الحصص + دفتر الحصص الإجباري.",
+                        }[preset.id];
+                        return (
+                          <div key={preset.id} className="relative">
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => togglePreset(preset.id)}
+                              className={`min-h-16 w-full rounded-xl border p-3 pe-10 text-start transition-colors ${
+                                active
+                                  ? "border-blue-600 bg-blue-50/70 text-slate-950 ring-1 ring-blue-200"
+                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span className="flex items-start gap-2">
+                                <PresetIcon
+                                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                    active ? "text-blue-700" : "text-slate-500"
+                                  }`}
+                                />
+                                <span>
+                                  <span className="block text-xs font-extrabold">{preset.title}</span>
+                                  <span className="mt-1 block text-[11px] font-medium opacity-75">
+                                    {preset.article}
+                                  </span>
+                                </span>
+                              </span>
+                            </button>
+                            <span className="absolute start-2 top-2">
+                              <LegalHint>{guidance}</LegalHint>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
+                      الإجراءات الجاهزة متاحة للشركات الخاضعة لقانوني 159 لسنة 1981 و72 لسنة 2017.
+                    </p>
+                  )}
+
+                  {attachmentScanError && (
+                    <p role="alert" className="text-xs font-bold text-rose-700">
+                      {attachmentScanError}
+                    </p>
+                  )}
+
+                  {selectedPresets.includes("headquarters") && (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                      <p className="text-xs font-bold text-slate-700">
+                        المركز الرئيسي الحالي: {company.address}
+                      </p>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                        {attachmentScanTarget === "lease" ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        <span>مسح عقد الإيجار/التمليك (OCR)</span>
                         <input
-                          type="checkbox"
-                          checked={attendingPartnerIds.includes(partner.id)}
+                          type="file"
+                          accept="image/*,application/pdf"
+                          disabled={attachmentScanTarget !== null}
+                          className="sr-only"
                           onChange={(event) => {
-                            if (event.target.checked) {
-                              setAttendingPartnerIds((current) => [...current, partner.id]);
-                              setApprovingPartnerIds((current) => current.includes(partner.id) ? current : [...current, partner.id]);
-                            } else {
-                              setAttendingPartnerIds((current) => current.filter((id) => id !== partner.id));
-                              setApprovingPartnerIds((current) => current.filter((id) => id !== partner.id));
-                            }
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file) void scanAttachment(file, "lease", "lease");
                           }}
                         />
-                        <span className="truncate">{partner.full_name}</span>
                       </label>
-                    ))}
-                    {registeredPartners.length === 0 && <p className="text-xs text-slate-500">لا يوجد شركاء/مساهمون مسجلون.</p>}
-                  </div>
-                  {attendingPartners.length > 0 && (
-                    <div className="border-t border-slate-200 pt-2">
-                      <p className="mb-2 text-xs font-bold text-slate-700">
-                        الموافقون: {approvalPct}% {activeCompany.company_type === "jsc" ? "من الأسهم الحاضرة" : "من رأس المال"} ({approvingPartners.length} شريك/مساهم)
+                      <label className="block text-xs font-bold text-slate-700">
+                        المركز الرئيسي الجديد
+                      </label>
+                      <input
+                        value={newAddress}
+                        onChange={(e) => {
+                          setNewAddress(e.target.value);
+                          setResolutionOverride(null);
+                        }}
+                        placeholder="العنوان الجديد"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {selectedPresets.includes("management") && (
+                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+                      <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50 sm:col-span-2">
+                        {attachmentScanTarget === "manager" ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        <span>مسح بطاقة/جواز المدير (OCR)</span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          disabled={attachmentScanTarget !== null}
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file) void scanAttachment(file, "id_card", "manager");
+                          }}
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        إجراء المدير
+                        <select
+                          value={managementAction}
+                          onChange={(e) =>
+                            updateManagementValues({
+                              managementAction: e.target.value as AssemblyPresetValues["managementAction"],
+                            })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="appoint">تعيين</option>
+                          <option value="remove">عزل</option>
+                          <option value="powers">تعديل صلاحيات</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        اسم المدير
+                        <input
+                          value={managerName}
+                          onChange={(e) => updateManagementValues({ managerName: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        الرقم القومي / الجواز
+                        <input
+                          value={managerNationalId}
+                          onChange={(e) =>
+                            updateManagementValues({ managerNationalId: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        الجنسية
+                        <input
+                          value={managerNationality}
+                          onChange={(e) =>
+                            updateManagementValues({ managerNationality: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        نوع الهوية
+                        <select
+                          value={managerIdType}
+                          onChange={(e) =>
+                            updateManagementValues({
+                              managerIdType: e.target.value as AssemblyPresetValues["managerIdType"],
+                            })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="national_id">رقم قومي</option>
+                          <option value="passport">جواز سفر</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        حق التوقيع
+                        <select
+                          value={signingAuthority}
+                          onChange={(e) =>
+                            updateManagementValues({
+                              signingAuthority: e.target.value as AssemblyPresetValues["signingAuthority"],
+                            })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="sole">منفرداً</option>
+                          <option value="joint">مجتمعين</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+
+                  {selectedPresets.includes("purpose") && (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                      <p className="text-xs font-bold text-slate-700">
+                        الغرض الحالي: {company.purpose_text}
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {attendingPartners.map((partner) => (
-                          <label key={partner.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700">
+                      <label className="block text-xs font-bold text-slate-700">
+                        الغرض أو النشاط بعد التعديل
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={newPurpose}
+                        onChange={(e) => {
+                          setNewPurpose(e.target.value);
+                          setResolutionOverride(null);
+                        }}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {selectedPresets.includes("name") && (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                      <p className="text-xs font-bold text-slate-700">
+                        الاسم الحالي: {company.name_ar}
+                      </p>
+                      <label className="block text-xs font-bold text-slate-700">
+                        الاسم التجاري الجديد
+                      </label>
+                      <input
+                        value={newName}
+                        onChange={(e) => {
+                          setNewName(e.target.value);
+                          setResolutionOverride(null);
+                        }}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {selectedPresets.includes("capital_increase") && (
+                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+                      <p className="text-xs font-bold leading-relaxed text-slate-700 sm:col-span-2">
+                        رأس المال الحالي: {formatEGP(company.capital)} ج.م (
+                        {amountWords(company.capital)}) — {formatEGP(company.total_shares)}{" "}
+                        {company.company_type === "jsc" ? "سهم" : "حصة"}
+                      </p>
+                      <label className="text-xs font-bold text-slate-700">
+                        رأس المال الجديد (ج.م)
+                        <input
+                          type="number"
+                          min={0}
+                          value={newCapital}
+                          onChange={(e) => {
+                            setNewCapital(e.target.value);
+                            setResolutionOverride(null);
+                          }}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        إجمالي الحصص / الأسهم الجديد
+                        <input
+                          type="number"
+                          min={0}
+                          value={newShareCount}
+                          onChange={(e) => {
+                            setNewShareCount(e.target.value);
+                            setResolutionOverride(null);
+                          }}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700 sm:col-span-2">
+                        طريقة توزيع رأس المال الجديد
+                        <select
+                          value={capitalAllocationMode}
+                          onChange={(e) => {
+                            setCapitalAllocationMode(
+                              e.target.value as "proportional" | "custom",
+                            );
+                            setResolutionOverride(null);
+                          }}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="proportional">بنفس نسب الحصص الحالية</option>
+                          <option value="custom">توزيع مخصص (يشمل شريكاً جديداً)</option>
+                        </select>
+                      </label>
+                      {capitalAllocationMode === "custom" && (
+                        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 sm:col-span-2">
+                          {registeredPartners.map((partner) => (
+                            <label
+                              key={partner.id}
+                              className="flex items-center justify-between gap-3 text-xs font-bold text-slate-700"
+                            >
+                              <span>{partner.full_name} — التوزيع الجديد</span>
+                              <input
+                                type="number"
+                                min={0}
+                                value={customCapitalAllocations[partner.id] || ""}
+                                onChange={(e) => {
+                                  setCustomCapitalAllocations({
+                                    ...customCapitalAllocations,
+                                    [partner.id]: e.target.value,
+                                  });
+                                  setResolutionOverride(null);
+                                }}
+                                className="w-32 rounded-lg border border-slate-300 px-2 py-1.5"
+                              />
+                            </label>
+                          ))}
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <input
+                              placeholder="اسم الشريك الجديد (اختياري)"
+                              value={newCapitalPartnerName}
+                              onChange={(e) => {
+                                setNewCapitalPartnerName(e.target.value);
+                                setResolutionOverride(null);
+                              }}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                            />
+                            <input
+                              placeholder="رقم الهوية / الجواز"
+                              value={newCapitalPartnerId}
+                              onChange={(e) => {
+                                setNewCapitalPartnerId(e.target.value);
+                                const parsed = !isForeignNationality(newCapitalPartnerNationality)
+                                  ? parseEgyptianNationalId(e.target.value)
+                                  : null;
+                                if (parsed) setNewCapitalPartnerGender(parsed.gender);
+                                setResolutionOverride(null);
+                              }}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="عدد الحصص/الأسهم"
+                              value={newCapitalPartnerShares}
+                              onChange={(e) => {
+                                setNewCapitalPartnerShares(e.target.value);
+                                setResolutionOverride(null);
+                              }}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedPresets.includes("share_transfer") && (
+                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+                      <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50 sm:col-span-2">
+                        {attachmentScanTarget === "buyer" ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        <span>مسح بطاقة/جواز المتنازل إليه (OCR)</span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          disabled={attachmentScanTarget !== null}
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file) void scanAttachment(file, "id_card", "buyer");
+                          }}
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        الشريك المتنازل
+                        <select
+                          value={transferSellerId}
+                          onChange={(e) =>
+                            updateTransferValues({ transferSellerId: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          {registeredPartners.map((partner) => (
+                            <option key={partner.id} value={partner.id}>
+                              {partner.full_name} — {formatEGP(partner.shares)} حصة
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        عدد الحصص المتنازل عنها
+                        <input
+                          type="number"
+                          min={1}
+                          max={
+                            registeredPartners.find((partner) => partner.id === transferSellerId)
+                              ?.shares || 1
+                          }
+                          value={transferredShares}
+                          onChange={(e) =>
+                            updateTransferValues({ transferredShares: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        اسم المشتري / الشريك الجديد
+                        <input
+                          value={buyerName}
+                          onChange={(e) => updateTransferValues({ buyerName: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        رقم الهوية / الجواز
+                        <input
+                          value={buyerId}
+                          onChange={(e) => updateTransferValues({ buyerId: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        الجنسية
+                        <input
+                          value={buyerNationality}
+                          onChange={(e) =>
+                            updateTransferValues({ buyerNationality: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-700">
+                        النوع
+                        <select
+                          disabled={
+                            !isForeignNationality(buyerNationality) &&
+                            Boolean(parseEgyptianNationalId(buyerId))
+                          }
+                          value={buyerGender}
+                          onChange={(e) =>
+                            updateTransferValues({
+                              buyerGender: e.target.value as AssemblyPresetValues["buyerGender"],
+                            })
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100"
+                        >
+                          <option value="male">ذكر</option>
+                          <option value="female">أنثى</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+
+                  {/* Additional Options */}
+                  <div className="flex flex-wrap gap-2.5 border-t border-slate-100 pt-3 text-xs font-bold">
+                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <input
+                        type="checkbox"
+                        checked={modifyAuditor}
+                        onChange={(e) => setModifyAuditor(e.target.checked)}
+                      />
+                      <span>مراقب الحسابات (مادة {company.article_mapping.auditor})</span>
+                    </label>
+                    {(company.company_type === "jsc" ||
+                      company.company_type === "llc" ||
+                      company.company_type === "opc") && (
+                      <label className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-blue-900">
+                        <input
+                          type="checkbox"
+                          checked={hasInKindShares}
+                          onChange={(e) => setHasInKindShares(e.target.checked)}
+                        />
+                        <span>حصة عينية (قرار 457 وسجل 567 لسنة 2026)</span>
+                      </label>
+                    )}
+                    {!selectedPresets.includes("share_transfer") && (
+                      <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={modifyShares}
+                          onChange={(e) => setModifyShares(e.target.checked)}
+                        />
+                        <span>تعديل هيكل الشركاء يدوياً (مادة {company.article_mapping.capital})</span>
+                      </label>
+                    )}
+                  </div>
+
+                  {modifyAuditor && (
+                    <input
+                      placeholder="مراقب الحسابات الجديد وعنوانه"
+                      value={newAuditor}
+                      onChange={(e) => setNewAuditor(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  )}
+
+                  {modifyShares && !selectedPresets.includes("share_transfer") && (
+                    <div className="space-y-3 border-t border-slate-100 pt-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-extrabold text-slate-900">
+                          هيكل الشركاء الجديد (الإجمالي المطلوب: {company.total_shares})
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewPartners([
+                              ...newPartners,
+                              {
+                                id: `np-${Date.now()}`,
+                                partner_type: "natural",
+                                partner_role_type: "partner",
+                                full_name: "",
+                                gender: "male",
+                                nationality: "مصري",
+                                is_foreign: false,
+                                id_number: "",
+                                address: "القاهرة",
+                                shares: 0,
+                                percentage: 0,
+                                is_manager: false,
+                                has_full_authority: false,
+                                authority_type: "sole",
+                              },
+                            ])
+                          }
+                          className="flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>إضافة شريك</span>
+                        </button>
+                      </div>
+                      {newPartners.map((p, idx) => (
+                        <div
+                          key={p.id}
+                          className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs md:grid-cols-4"
+                        >
+                          <input
+                            placeholder="الاسم"
+                            value={p.full_name}
+                            onChange={(e) => {
+                              const n = [...newPartners];
+                              n[idx] = { ...n[idx], full_name: e.target.value };
+                              setNewPartners(n);
+                            }}
+                            className="rounded-lg border bg-white px-2 py-1.5"
+                          />
+                          <input
+                            placeholder="الجنسية"
+                            value={p.nationality}
+                            onChange={(e) => {
+                              const n = [...newPartners];
+                              n[idx] = { ...n[idx], nationality: e.target.value };
+                              setNewPartners(n);
+                            }}
+                            className="rounded-lg border bg-white px-2 py-1.5"
+                          />
+                          <input
+                            type="number"
+                            placeholder="الحصص"
+                            value={p.shares}
+                            onChange={(e) => {
+                              const n = [...newPartners];
+                              n[idx] = { ...n[idx], shares: Number(e.target.value) };
+                              setNewPartners(n);
+                            }}
+                            className="rounded-lg border bg-white px-2 py-1.5 font-bold"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-1 font-bold">
+                              <input
+                                type="checkbox"
+                                checked={p.is_manager}
+                                onChange={(e) => {
+                                  const n = [...newPartners];
+                                  n[idx] = { ...n[idx], is_manager: e.target.checked };
+                                  setNewPartners(n);
+                                }}
+                              />
+                              <span>مدير</span>
+                            </label>
+                            {newPartners.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNewPartners(newPartners.filter((_, i) => i !== idx))
+                                }
+                                className="text-rose-600"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {minorNames.length > 0 && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold leading-relaxed text-amber-950"
+                    >
+                      تنبيه قانوني: السن أقل من 21 عاماً (قاصر) — يلزم إذن المحكمة وبيانات الولي/الوصي
+                      ({minorNames.join("، ")}).
+                    </p>
+                  )}
+                </>
+              )}
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(1)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                  <span>السابق</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(3)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600"
+                >
+                  <span>التالي: {stepTitles[2]}</span>
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 3: Attendance, Meeting Details & Quorum */}
+          {activeStep === 3 && (
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <header className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-blue-700">المرحلة 3 من 4</p>
+                  <h2 className="mt-1 text-base font-extrabold text-slate-900">
+                    {isOpc ? "تفاصيل قرار مالك الشركة" : "تفاصيل الانعقاد والحضور والنصاب"}
+                  </h2>
+                </div>
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-800">
+                  تعبئة تلقائية — قابل للتعديل
+                </span>
+              </header>
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    {isOpc ? "تاريخ القرار" : "تاريخ الانعقاد"}
+                  </label>
+                  <input
+                    type="date"
+                    value={assemblyDate}
+                    onBlur={() => {
+                      if (!assemblyDate) setAssemblyDate(getTodayDate());
+                    }}
+                    onChange={(e) => setAssemblyDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                {!isOpc && (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        وقت الاجتماع
+                      </label>
+                      <input
+                        type="time"
+                        value={assemblyTime}
+                        onBlur={() => {
+                          if (!assemblyTime) setAssemblyTime("12:00");
+                        }}
+                        onChange={(e) => setAssemblyTime(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    {isMeetingCompany && !fullCapitalAttendance && (
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          تاريخ توجيه الدعوات
+                        </label>
+                        <input
+                          type="date"
+                          value={invitationDate}
+                          onChange={(e) => setInvitationDate(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                      </div>
+                    )}
+                    {activeCompany.company_type === "jsc" && (
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          نوع الاجتماع
+                        </label>
+                        <select
+                          value={meetingNumber}
+                          onChange={(e) => setMeetingNumber(Number(e.target.value) as 1 | 2)}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        >
+                          <option value={1}>الاجتماع الأول</option>
+                          <option value={2}>الاجتماع الثاني</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="space-y-2 md:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700">
+                        مكان انعقاد الاجتماع
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={locationType === "company"}
+                          onClick={() => {
+                            setLocationType("company");
+                            setMeetingLocation(company.address || "");
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            locationType === "company"
+                              ? "bg-blue-100 text-blue-800"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          مقر الشركة الرئيسي
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!firmAddress}
+                          aria-pressed={locationType === "firm"}
+                          onClick={() => {
+                            setLocationType("firm");
+                            setMeetingLocation(firmAddress);
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50 ${
+                            locationType === "firm"
+                              ? "bg-blue-100 text-blue-800"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          مقر مكتب المحاماة
+                        </button>
+                      </div>
+                      <input
+                        value={meetingLocation}
+                        onChange={(e) => setMeetingLocation(e.target.value)}
+                        placeholder="عنوان مكان انعقاد الاجتماع"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        رئيس الاجتماع
+                      </label>
+                      <select
+                        value={callingManagerId}
+                        onChange={(e) => setCallingManagerId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        {registeredPartners.map((partner) => (
+                          <option key={partner.id} value={partner.id}>
+                            {partner.full_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">أمين السر</label>
+                      <input
+                        value={secretary}
+                        onChange={(e) => setSecretary(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        فارز الأصوات الأول
+                      </label>
+                      <input
+                        value={teller1}
+                        onChange={(e) => setTeller1(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        فارز الأصوات الثاني
+                      </label>
+                      <input
+                        value={teller2}
+                        onChange={(e) => setTeller2(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-700">
+                          الحضور: {attendingPct}% ({attendingPartners.length} من{" "}
+                          {registeredPartners.length})
+                        </p>
+                        {registeredPartners.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextIds =
+                                attendingPartnerIds.length === registeredPartners.length
+                                  ? []
+                                  : registeredPartners.map((partner) => partner.id);
+                              setAttendingPartnerIds(nextIds);
+                              setApprovingPartnerIds(nextIds);
+                            }}
+                            className="text-xs font-bold text-blue-700 hover:underline"
+                          >
+                            {attendingPartnerIds.length === registeredPartners.length
+                              ? "إلغاء تحديد الجميع"
+                              : "تحديد الجميع"}
+                          </button>
+                        )}
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            quorumMet
+                              ? "bg-emerald-500"
+                              : quorumIssue?.level === "error"
+                                ? "bg-rose-500"
+                                : "bg-amber-500"
+                          }`}
+                          style={{ width: `${Math.min(100, attendingPct)}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] leading-5 text-slate-500">
+                        {activeCompany.company_type === "llc"
+                          ? "النصاب يتطلب حضور أغلبية الشركاء عدداً، على أن يمثل الحضور 75% على الأقل من رأس المال."
+                          : `الحد القانوني للحضور: ${quorumTarget}% من الأسهم للاجتماع ${
+                              meetingNumber === 1 ? "الأول" : "الثاني"
+                            }.`}
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {baseEffectiveNewPartners.map((partner) => (
+                          <label
+                            key={partner.id}
+                            className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700"
+                          >
                             <input
                               type="checkbox"
-                              checked={approvingPartnerIds.includes(partner.id)}
-                              onChange={(event) => setApprovingPartnerIds((current) =>
-                                event.target.checked
-                                  ? [...current, partner.id]
-                                  : current.filter((id) => id !== partner.id)
-                              )}
+                              checked={attendingPartnerIds.includes(partner.id)}
+                              onChange={(event) => {
+                                if (event.target.checked) {
+                                  setAttendingPartnerIds((current) => [...current, partner.id]);
+                                  setApprovingPartnerIds((current) =>
+                                    current.includes(partner.id) ? current : [...current, partner.id],
+                                  );
+                                } else {
+                                  setAttendingPartnerIds((current) =>
+                                    current.filter((id) => id !== partner.id),
+                                  );
+                                  setApprovingPartnerIds((current) =>
+                                    current.filter((id) => id !== partner.id),
+                                  );
+                                }
+                              }}
                             />
-                            <span className="truncate">{partner.full_name} — موافق</span>
+                            <span className="truncate">{partner.full_name}</span>
                           </label>
                         ))}
                       </div>
+                      {attendingPartners.length > 0 && (
+                        <div className="border-t border-slate-200 pt-2">
+                          <p className="mb-2 text-xs font-bold text-slate-700">
+                            الموافقون: {approvalPct}% ({approvingPartners.length} شريك/مساهم)
+                          </p>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {attendingPartners.map((partner) => (
+                              <label
+                                key={partner.id}
+                                className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 py-2 text-xs text-slate-700"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={approvingPartnerIds.includes(partner.id)}
+                                  onChange={(event) =>
+                                    setApprovingPartnerIds((current) =>
+                                      event.target.checked
+                                        ? [...current, partner.id]
+                                        : current.filter((id) => id !== partner.id),
+                                    )
+                                  }
+                                />
+                                <span className="truncate">{partner.full_name} — موافق</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </>
-            )}
-            {isOpc && (
-              <div id="assembly-stage-3" className="md:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900"><ShieldCheck className="h-4 w-4" /> وضع مالك واحد</div>
-                <p className="mt-1 text-xs leading-5 text-emerald-800">يُعدّ القرار باسم مالك الشركة؛ لا تنطبق قائمة حضور الجمعية أو نسبة النصاب الجماعي.</p>
-              </div>
-            )}
-          </div>
+                  </>
+                )}
 
-          <div className="flex flex-wrap gap-4 pt-1 text-xs font-bold text-slate-700">
-            {waiver100 && (
-              <p className="w-full rounded-lg bg-emerald-50 p-2 text-emerald-800">
-                حضور كامل رأس المال يفعّل تلقائياً: {waiverClause}
-              </p>
-            )}
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={includeIncorpPack} onChange={(e) => setIncludeIncorpPack(e.target.checked)} />
-              <span>تضمين صيغة التوكيل + قائمة مراجعة GAFI</span>
-            </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer text-rose-700">
-              <input type="checkbox" checked={blankMode} onChange={(e) => setBlankMode(e.target.checked)} />
-              <span>نسخة فارغة (***)</span>
-            </label>
-          </div>
-        </div>
-
-        <div id="assembly-stage-2" className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
-          <h2 className="text-sm font-extrabold text-slate-900">المرحلة 2: التعديلات المطلوبة (إجراءات هيئة الاستثمار)</h2>
-          <div className="space-y-3">
-            <div>
-              <h3 className="text-xs font-extrabold text-slate-800">إجراءات التعديل الجاهزة</h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">اختر إجراءً أو أكثر، ثم راجع الصياغة وبياناتها قبل التوليد. الصياغات أولية وتخضع للمراجعة القانونية.</p>
-            </div>
-            {availablePresets.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                {availablePresets.map((preset) => {
-                  const active = selectedPresets.includes(preset.id);
-                  const PresetIcon = {
-                    headquarters: Building2,
-                    management: Users,
-                    purpose: Target,
-                    name: BadgeCheck,
-                    capital_increase: CircleDollarSign,
-                    share_transfer: ArrowLeftRight,
-                  }[preset.id];
-                  const guidance = {
-                    headquarters: "تحقق من تطابق العنوان الجديد مع مستند مقر صالح ووروده بصياغة متسقة في قرار الجمعية وبيانات الشركة.",
-                    management: "راجع اسم المدير وبيانات هويته وقرار تعيينه أو عزله وصلاحيات التوقيع الواردة بالمستندات.",
-                    purpose: "راجع توافق النشاط المطلوب مع مستندات الشركة والأنشطة المقيدة أو التي تتطلب موافقات خاصة.",
-                    name: "راجع الاسم المقترح ومستندات الموافقة عليه وتطابقه مع التعديل المطلوب في عقد الشركة.",
-                    capital_increase: "طابق مقدار الزيادة وعدد الحصص أو الأسهم وتوزيعها، وأرفق مستندات الإيداع أو التغطية عند انطباقها.",
-                    share_transfer: "طابق بيانات المتنازل والمتنازل إليه وعدد الحصص ونسب الملكية مع مستندات التنازل.",
-                  }[preset.id];
-                  return (
-                    <div key={preset.id} className="relative">
-                      <button
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => togglePreset(preset.id)}
-                        className={`min-h-16 w-full rounded-xl border p-3 pe-10 text-start transition-colors ${active ? "border-amber-500 bg-amber-50 text-slate-950 ring-1 ring-amber-200" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
-                      >
-                        <span className="flex items-start gap-2">
-                          <PresetIcon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-amber-700" : "text-slate-500"}`} />
-                          <span>
-                            <span className="block text-xs font-extrabold">{preset.title}</span>
-                            <span className="mt-1 block text-[11px] font-medium opacity-70">{preset.article}</span>
-                          </span>
-                        </span>
-                      </button>
-                      <span className="absolute start-2 top-2"><LegalHint>{guidance}</LegalHint></span>
+                {isOpc && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 md:col-span-2">
+                    <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+                      <ShieldCheck className="h-4 w-4" /> وضع مالك واحد
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">الإجراءات الجاهزة متاحة للشركات الخاضعة لقانوني 159 لسنة 1981 و72 لسنة 2017.</p>
-            )}
-          </div>
-
-          {selectedPresets.includes("headquarters") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <p className="text-xs font-bold text-slate-700">المركز الرئيسي الحالي: {company.address}</p>
-              <p className="text-[11px] leading-5 text-slate-500">ارفع عقد إيجار أو تمليك واضحاً يظهر العنوان المطلوب، بصيغة PDF أو صورة كاملة الصفحة.</p>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                {attachmentScanTarget === "lease"
-                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                مسح عقد الإيجار/التمليك
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  disabled={attachmentScanTarget !== null}
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (file) void scanAttachment(file, "lease", "lease");
-                  }}
-                />
-              </label>
-              <label className="block text-xs font-bold text-slate-600">المركز الرئيسي الجديد</label>
-              <input value={newAddress} onChange={(e) => { setNewAddress(e.target.value); setResolutionOverride(null); }} placeholder="العنوان الجديد" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </div>
-          )}
-
-          {selectedPresets.includes("management") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <p className="sm:col-span-2 text-[11px] leading-5 text-slate-500">ارفع صورة واضحة لوجهي بطاقة الهوية أو صفحة بيانات جواز المدير؛ ستُستخدم البيانات للمراجعة فقط.</p>
-              <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                {attachmentScanTarget === "manager"
-                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                مسح بطاقة/جواز المدير
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  disabled={attachmentScanTarget !== null}
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (file) void scanAttachment(file, "id_card", "manager");
-                  }}
-                />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                إجراء المدير
-                <select value={managementAction} onChange={(e) => updateManagementValues({ managementAction: e.target.value as AssemblyPresetValues["managementAction"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-                  <option value="appoint">تعيين</option>
-                  <option value="remove">عزل</option>
-                  <option value="powers">تعديل صلاحيات</option>
-                </select>
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                اسم المدير
-                <input value={managerName} onChange={(e) => updateManagementValues({ managerName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                الصيغة
-                <select disabled={managerIdType === "national_id" && !isForeignNationality(managerNationality) && Boolean(parseEgyptianNationalId(managerNationalId))} value={managerGender} onChange={(e) => updateManagementValues({ managerGender: e.target.value as AssemblyPresetValues["managerGender"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100">
-                  <option value="male">السيد</option>
-                  <option value="female">السيدة</option>
-                </select>
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                الرقم القومي / رقم الهوية أو الجواز
-                <input value={managerNationalId} onChange={(e) => updateManagementValues({ managerNationalId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                الجنسية
-                <input value={managerNationality} onChange={(e) => updateManagementValues({ managerNationality: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                نوع الهوية
-                <select value={managerIdType} onChange={(e) => updateManagementValues({ managerIdType: e.target.value as AssemblyPresetValues["managerIdType"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-                  <option value="national_id">رقم قومي</option>
-                  <option value="passport">جواز سفر</option>
-                </select>
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                حق التوقيع
-                <select value={signingAuthority} onChange={(e) => updateManagementValues({ signingAuthority: e.target.value as AssemblyPresetValues["signingAuthority"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-                  <option value="sole">منفرداً</option>
-                  <option value="joint">مجتمعين</option>
-                </select>
-              </label>
-            </div>
-          )}
-
-          {minorNames.length > 0 && (
-            <p role="alert" className="rounded-xl border border-amber-300 bg-amber-100 p-3 text-xs font-bold leading-relaxed text-amber-950">
-              تنبيه قانوني: السن أقل من 21 عاماً (قاصر) — يلزم إرفاق إذن محكمة الأسرة/الحسبية وتحديد بيانات الولي الطبيعي أو الوصي
-              <span className="mt-1 block font-medium">الأشخاص: {minorNames.join("، ")}</span>
-            </p>
-          )}
-
-          {selectedPresets.includes("purpose") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <p className="text-xs font-bold text-slate-700">الغرض الحالي: {company.purpose_text}</p>
-              <label className="block text-xs font-bold text-slate-600">الغرض أو النشاط بعد التعديل</label>
-              <textarea rows={3} value={newPurpose} onChange={(e) => { setNewPurpose(e.target.value); setResolutionOverride(null); }} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </div>
-          )}
-
-          {selectedPresets.includes("name") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <p className="text-xs font-bold text-slate-700">الاسم الحالي: {company.name_ar}</p>
-              <label className="block text-xs font-bold text-slate-600">الاسم التجاري الجديد</label>
-              <input value={newName} onChange={(e) => { setNewName(e.target.value); setResolutionOverride(null); }} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </div>
-          )}
-
-          {selectedPresets.includes("capital_increase") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <p className="text-xs font-bold leading-relaxed text-slate-700 sm:col-span-2">
-                رأس المال الحالي: {formatEGP(company.capital)} ج.م ({amountWords(company.capital)}) — عدد {formatEGP(company.total_shares)} {company.company_type === "jsc" ? "سهم" : "حصة"} ({shareWords(company.total_shares, company.company_type === "jsc" ? "سهم" : "حصة")})
-              </p>
-              <label className="text-xs font-bold text-slate-600">
-                رأس المال الجديد (ج.م)
-                <input type="number" min={0} value={newCapital} onChange={(e) => { setNewCapital(e.target.value); setResolutionOverride(null); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                إجمالي الحصص / الأسهم الجديد
-                <input type="number" min={0} value={newShareCount} onChange={(e) => { setNewShareCount(e.target.value); setResolutionOverride(null); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <div className="rounded-lg bg-white p-2 text-xs text-slate-700 sm:col-span-2">
-                <p>مقدار الزيادة المحسوب: {formatEGP(newCapitalValue - company.capital)} ج.م ({amountWords(newCapitalValue - company.capital)})</p>
-                <p>عدد الحصص / الأسهم الجديد: {formatEGP(newShareCountValue)} ({shareWords(newShareCountValue, company.company_type === "jsc" ? "سهم" : "حصة")})</p>
-                <p>قيمة الحصة / السهم الجديدة المحسوبة: {formatEGP(newShareValue)} ج.م ({amountWords(newShareValue)})</p>
-              </div>
-              <label className="text-xs font-bold text-slate-600 sm:col-span-2">
-                طريقة توزيع رأس المال الجديد
-                <select
-                  value={capitalAllocationMode}
-                  onChange={(e) => { setCapitalAllocationMode(e.target.value as "proportional" | "custom"); setResolutionOverride(null); }}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="proportional">بنفس نسب الحصص الحالية</option>
-                  <option value="custom">توزيع مخصص (يشمل شريكاً جديداً)</option>
-                </select>
-              </label>
-              {capitalAllocationMode === "custom" && (
-                <div className="sm:col-span-2 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                  {registeredPartners.map((partner) => (
-                    <label key={partner.id} className="flex items-center justify-between gap-3 text-xs font-bold text-slate-700">
-                      <span>{partner.full_name} — التوزيع الجديد</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={customCapitalAllocations[partner.id] || ""}
-                        onChange={(e) => { setCustomCapitalAllocations({ ...customCapitalAllocations, [partner.id]: e.target.value }); setResolutionOverride(null); }}
-                        className="w-32 rounded-lg border border-slate-300 px-2 py-1.5"
-                      />
-                    </label>
-                  ))}
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <input placeholder="اسم الشريك الجديد (اختياري)" value={newCapitalPartnerName} onChange={(e) => { setNewCapitalPartnerName(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
-                    <input placeholder="رقم الهوية / الجواز" value={newCapitalPartnerId} onChange={(e) => { setNewCapitalPartnerId(e.target.value); const parsed = !isForeignNationality(newCapitalPartnerNationality) ? parseEgyptianNationalId(e.target.value) : null; if (parsed) setNewCapitalPartnerGender(parsed.gender); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
-                    <input placeholder="الجنسية" value={newCapitalPartnerNationality} onChange={(e) => { setNewCapitalPartnerNationality(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
-                    <select disabled={!isForeignNationality(newCapitalPartnerNationality) && Boolean(parseEgyptianNationalId(newCapitalPartnerId))} value={newCapitalPartnerGender} onChange={(e) => { setNewCapitalPartnerGender(e.target.value as "male" | "female"); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100">
-                      <option value="male">ذكر</option><option value="female">أنثى</option>
-                    </select>
-                    <input type="number" min={0} placeholder="عدد الحصص/الأسهم" value={newCapitalPartnerShares} onChange={(e) => { setNewCapitalPartnerShares(e.target.value); setResolutionOverride(null); }} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                    <p className="mt-1 text-xs leading-5 text-emerald-800">
+                      يُعدّ القرار باسم مالك الشركة؛ لا تنطبق قائمة حضور الجمعية أو نسبة النصاب الجماعي.
+                    </p>
                   </div>
-                  {newCapitalPartnerName.trim() && (!newCapitalPartnerId.trim() || !Number(newCapitalPartnerShares)) && (
-                    <p className="text-xs font-bold text-rose-700">أكمل رقم الهوية/الجواز وعدد الحصص/الأسهم للشريك الجديد.</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-4 pt-1 text-xs font-bold text-slate-700">
+                {waiver100 && (
+                  <p className="w-full rounded-lg bg-emerald-50 p-2.5 text-emerald-800">
+                    حضور كامل رأس المال يفعّل تلقائياً: {waiverClause}
+                  </p>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={includeIncorpPack}
+                    onChange={(e) => setIncludeIncorpPack(e.target.checked)}
+                  />
+                  <span>تضمين صيغة التوكيل + قائمة مراجعة GAFI</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-rose-700">
+                  <input
+                    type="checkbox"
+                    checked={blankMode}
+                    onChange={(e) => setBlankMode(e.target.checked)}
+                  />
+                  <span>نسخة فارغة (***)</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(2)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                  <span>السابق</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(4)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600"
+                >
+                  <span>التالي: {stepTitles[3]}</span>
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 4: Review, Clause Editor, Confirmation & Generate */}
+          {activeStep === 4 && (
+            <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <header>
+                <p className="text-xs font-extrabold text-blue-700">المرحلة 4 من 4</p>
+                <h2 className="mt-1 text-base font-extrabold text-slate-900">
+                  المعاينة القانونية وتخصيص المواد وتوليد حزمة Word
+                </h2>
+              </header>
+
+              {(selectedPresets.includes("capital_increase") ||
+                selectedPresets.includes("share_transfer")) && (
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">
+                    جدول هيكل رأس المال قبل وبعد التعديل
+                  </h3>
+                  {capTableResult?.error && (
+                    <p role="alert" className="mb-2 text-xs font-bold text-rose-700">
+                      {capTableResult.error}
+                    </p>
                   )}
+                  <div className="space-y-4">
+                    <CapTablePreview
+                      title={`توزيع ${
+                        getLegalFormTerminology(company.company_type, company.target_transformed_type)
+                          .equityUnitPlural === "أسهم"
+                          ? "الأسهم"
+                          : "الحصص"
+                      } قبل التعديل`}
+                      rows={buildCapTableRows(
+                        registeredPartners.map((partner) => ({
+                          id: partner.id,
+                          name: partner.full_name,
+                          shares: partner.shares,
+                        })),
+                        company.share_value,
+                      )}
+                    />
+                    {capTableResult && !capTableResult.error && (
+                      <CapTablePreview
+                        title={`توزيع ${
+                          getLegalFormTerminology(
+                            company.company_type,
+                            company.target_transformed_type,
+                          ).equityUnitPlural === "أسهم"
+                            ? "الأسهم"
+                            : "الحصص"
+                        } بعد التعديل`}
+                        rows={capTableResult.afterCapTable}
+                      />
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {selectedPresets.includes("share_transfer") && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <p className="sm:col-span-2 text-[11px] leading-5 text-slate-500">ارفع صورة واضحة لبطاقة الهوية أو صفحة بيانات جواز المتنازل إليه لإتمام مطابقة البيانات.</p>
-              <label className="sm:col-span-2 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                {attachmentScanTarget === "buyer"
-                  ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                مسح بطاقة/جواز المتنازل إليه
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  disabled={attachmentScanTarget !== null}
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (file) void scanAttachment(file, "id_card", "buyer");
-                  }}
-                />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                الشريك المتنازل
-                <select value={transferSellerId} onChange={(e) => updateTransferValues({ transferSellerId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-                  {registeredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.full_name} — {formatEGP(partner.shares)} حصة ({shareWords(partner.shares, "حصة")})</option>)}
-                </select>
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                عدد الحصص المتنازل عنها
-                <input type="number" min={1} max={registeredPartners.find((partner) => partner.id === transferSellerId)?.shares || 1} value={transferredShares} onChange={(e) => updateTransferValues({ transferredShares: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                اسم المشتري / الشريك الجديد
-                <input value={buyerName} onChange={(e) => updateTransferValues({ buyerName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600">
-                رقم الهوية
-                <input value={buyerId} onChange={(e) => updateTransferValues({ buyerId: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600 sm:col-span-2">
-                الجنسية
-                <input value={buyerNationality} onChange={(e) => updateTransferValues({ buyerNationality: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
-              <label className="text-xs font-bold text-slate-600 sm:col-span-2">
-                جنس المشتري / الشريك الجديد
-                <select disabled={!isForeignNationality(buyerNationality) && Boolean(parseEgyptianNationalId(buyerId))} value={buyerGender} onChange={(e) => updateTransferValues({ buyerGender: e.target.value as AssemblyPresetValues["buyerGender"] })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100">
-                  <option value="male">ذكر</option>
-                  <option value="female">أنثى</option>
-                </select>
-              </label>
-              {computedTransfers.length > 0 && (
-                <div className="sm:col-span-2 rounded-lg bg-white p-2 text-xs text-slate-700">
-                  {computedTransfers.map((transfer, index) => (
-                    <p key={`${transfer.seller_name}-${transfer.buyer_name}-${index}`}>
-                      التنازل المحسوب: {transfer.seller_name} ← {transfer.buyer_name} ({formatEGP(transfer.shares)} حصة، {shareWords(transfer.shares, "حصة")})
+              {(selectedPresets.length > 0 || isOpc || waiver100) && (
+                <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5">
+                  <label className="block text-xs font-extrabold text-slate-900">
+                    معاينة نص القرارات القانونية (قابل للتعديل)
+                  </label>
+                  <textarea
+                    rows={Math.min(14, Math.max(5, resolutionText.split("\n").length))}
+                    value={resolutionText}
+                    onChange={(e) => setResolutionOverride(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm leading-7"
+                  />
+                  {presetInputErrors.map((message) => (
+                    <p key={message} role="alert" className="text-xs font-bold text-rose-700">
+                      {message}
                     </p>
                   ))}
                 </div>
               )}
-            </div>
-          )}
 
-          <div className="flex flex-wrap gap-2.5 text-xs font-bold">
-            {!selectedPresets.includes("name") && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border">
-              <input type="checkbox" checked={modifyName} onChange={(e) => setModifyName(e.target.checked)} />
-              <span>تعديل الاسم (مادة {company.article_mapping.name})</span>
-            </label>}
-            {!selectedPresets.includes("purpose") && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border">
-              <input type="checkbox" checked={modifyPurpose} onChange={(e) => setModifyPurpose(e.target.checked)} />
-              <span>تعديل الغرض (مادة {company.article_mapping.purpose})</span>
-            </label>}
-            {!selectedPresets.includes("headquarters") && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border">
-              <input type="checkbox" checked={modifyAddress} onChange={(e) => setModifyAddress(e.target.checked)} />
-              <span>تعديل المقر (مادة {company.article_mapping.address})</span>
-            </label>}
-            {!selectedPresets.includes("share_transfer") && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
-              <input type="checkbox" checked={modifyShares} onChange={(e) => setModifyShares(e.target.checked)} />
-              <span>بيع وتنازل حصص / تعديل شركاء (مادة {company.article_mapping.capital})</span>
-            </label>}
-            {!selectedPresets.includes("management") && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border">
-              <input type="checkbox" checked={modifyManagement} onChange={(e) => setModifyManagement(e.target.checked)} />
-              <span>الإدارة والصلاحيات</span>
-            </label>}
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border">
-              <input type="checkbox" checked={modifyAuditor} onChange={(e) => setModifyAuditor(e.target.checked)} />
-              <span>مراقب الحسابات (مادة {company.article_mapping.auditor})</span>
-            </label>
-            {(company.company_type === "jsc" || company.company_type === "llc" || company.company_type === "opc") && (
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200">
-                <input type="checkbox" checked={hasInKindShares} onChange={(e) => setHasInKindShares(e.target.checked)} />
-                <span>حصة عينية (قرار 457 وسجل 567 لسنة 2026)</span>
-              </label>
-            )}
-          </div>
-
-          {modifyName && !selectedPresets.includes("name") && <input placeholder="الاسم الجديد" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
-          {modifyPurpose && !selectedPresets.includes("purpose") && <textarea rows={2} placeholder="الغرض الجديد" value={newPurpose} onChange={(e) => setNewPurpose(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
-          {modifyAddress && !selectedPresets.includes("headquarters") && <input placeholder="المركز الرئيسي الجديد" value={newAddress} onChange={(e) => setNewAddress(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
-          {modifyAuditor && <input placeholder="مراقب الحسابات الجديد" value={newAuditor} onChange={(e) => setNewAuditor(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
-
-          {/* Interactive New Partners & Share Transfers Editor */}
-          {modifyShares && !selectedPresets.includes("share_transfer") && (
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-extrabold text-slate-900">هيكل الشركاء الجديد بعد التنازل (الإجمالي المطلوب: {company.total_shares})</h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setNewPartners([
-                      ...newPartners,
-                      {
-                        id: `np-${Date.now()}`,
-                        partner_type: "natural",
-                        partner_role_type: "partner",
-                        full_name: "",
-                        gender: "male",
-                        nationality: "مصري",
-                        is_foreign: false,
-                        id_number: "",
-                        address: "القاهرة",
-                        shares: 0,
-                        percentage: 0,
-                        is_manager: false,
-                        has_full_authority: false,
-                        authority_type: "sole",
-                      },
-                    ])
-                  }
-                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>إضافة شريك جديد</span>
-                </button>
-              </div>
-
-              {newPartners.map((p, idx) => (
-                <div key={p.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
-                  <input placeholder="الاسم" value={p.full_name} onChange={(e) => { const n = [...newPartners]; n[idx] = { ...n[idx], full_name: e.target.value }; setNewPartners(n); }} className="rounded-lg border px-2 py-1.5 bg-white" />
-                  <input placeholder="الجنسية" value={p.nationality} onChange={(e) => { const n = [...newPartners]; n[idx] = { ...n[idx], nationality: e.target.value }; setNewPartners(n); }} className="rounded-lg border px-2 py-1.5 bg-white" />
-                  <input type="number" placeholder="الحصص" value={p.shares} onChange={(e) => { const n = [...newPartners]; n[idx] = { ...n[idx], shares: Number(e.target.value) }; setNewPartners(n); }} className="rounded-lg border px-2 py-1.5 bg-white font-bold" />
+              {assemblyType === "extraordinary" && (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-1 font-bold">
-                      <input type="checkbox" checked={p.is_manager} onChange={(e) => { const n = [...newPartners]; n[idx] = { ...n[idx], is_manager: e.target.checked }; setNewPartners(n); }} />
-                      <span>مدير</span>
-                    </label>
-                    {newPartners.length > 1 && (
-                      <button type="button" onClick={() => setNewPartners(newPartners.filter((_, i) => i !== idx))} className="text-rose-600">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+                    <p className="text-xs font-extrabold text-slate-900">
+                      تعديل «المادة قبل التعديل / بعد التعديل» (اختياري)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomClauses((v) => !v)}
+                      className="text-xs font-bold text-blue-700 hover:underline"
+                    >
+                      {showCustomClauses ? "إخفاء المحرر" : "فتح محرر المواد"}
+                    </button>
                   </div>
-                </div>
-              ))}
-
-              {computedTransfers.length > 0 && (
-                <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-1">
-                  <p className="font-extrabold text-amber-900">عقود البيع والتنازل المحسوبة تلقائياً ({computedTransfers.length}):</p>
-                  {computedTransfers.map((t, i) => (
-                    <p key={i}>• عقد {i + 1}: {t.seller_name} ← {t.buyer_name} ({t.shares} حصة، {shareWords(t.shares, "حصة")} بقيمة {formatEGP(t.nominal_value)} ج.م، {amountWords(t.nominal_value)})</p>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-        </div>
-
-        <section id="assembly-stage-4" className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-        <div>
-          <h2 className="text-sm font-extrabold text-slate-900">المرحلة 4: المعاينة القانونية وحزمة مستندات الشباك</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">راجع نص القرارات، المستندات المطلوبة، وأسماء ملفات Word الإضافية قبل التوليد.</p>
-        </div>
-        {(selectedPresets.includes("capital_increase") || selectedPresets.includes("share_transfer")) && (
-          <div className="rounded-xl border border-slate-200 bg-white p-3">
-            <h3 className="mb-3 text-sm font-extrabold text-slate-900">جدول هيكل رأس المال قبل وبعد التعديل</h3>
-            {capTableResult?.error && <p role="alert" className="mb-2 text-xs font-bold text-rose-700">{capTableResult.error}</p>}
-            <div className="space-y-4">
-              <CapTablePreview
-                title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} قبل التعديل`}
-                rows={buildCapTableRows(registeredPartners.map((partner) => ({
-                  id: partner.id,
-                  name: partner.full_name,
-                  shares: partner.shares,
-                })), company.share_value)}
-              />
-              {capTableResult && !capTableResult.error && (
-                <CapTablePreview
-                  title={`توزيع ${getLegalFormTerminology(company.company_type, company.target_transformed_type).equityUnitPlural === "أسهم" ? "الأسهم" : "الحصص"} بعد التعديل`}
-                  rows={capTableResult.afterCapTable}
-                />
-              )}
-              {capTableResult?.exitedPartners.map((id) => (
-                <p key={id} className="mt-2 text-xs font-extrabold text-amber-800">
-                  تخارج كلي: {registeredPartners.find((partner) => partner.id === id)?.full_name || id}
-                </p>
-              ))}
-            </div>
-          </div>
-        )}
-        {(selectedPresets.length > 0 || isOpc || waiver100) && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
-            <label className="block text-xs font-extrabold text-slate-800">معاينة نص القرارات القانونية</label>
-            <textarea
-              rows={Math.min(16, Math.max(6, resolutionText.split("\n").length))}
-              value={resolutionText}
-              onChange={(e) => setResolutionOverride(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm leading-7"
-              aria-label="معاينة نص القرارات القانونية"
-            />
-            {presetInputErrors.map((message) => <p key={message} role="alert" className="text-xs font-bold text-rose-700">{message}</p>)}
-          </div>
-        )}
-        <GafiChecklist items={gafiChecklistItems} />
-
-        {assemblyType === "extraordinary" && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-extrabold text-slate-900">تخصيص صياغة «المادة قبل التعديل / بعد التعديل» (اختياري)</p>
-              <button
-                type="button"
-                onClick={() => setShowCustomClauses((v) => !v)}
-                className="text-xs font-bold text-amber-700 hover:underline"
-              >
-                {showCustomClauses ? "إخفاء التخصيص" : "فتح محرر المواد"}
-              </button>
-            </div>
-            {showCustomClauses && (
-              <div className="space-y-3">
-                {[
-                  { key: String(company.article_mapping.name), label: `المادة (${company.article_mapping.name}) - الاسم` },
-                  { key: String(company.article_mapping.purpose), label: `المادة (${company.article_mapping.purpose}) - الغرض` },
-                  { key: String(company.article_mapping.capital), label: `المادة (${company.article_mapping.capital}) - رأس المال/الحصص` },
-                  { key: String(company.article_mapping.management_appointment), label: `المادة (${company.article_mapping.management_appointment}) - الإدارة` },
-                  { key: String(company.article_mapping.management_powers), label: `المادة (${company.article_mapping.management_powers}) - الصلاحيات` },
-                  { key: String(company.article_mapping.auditor), label: `المادة (${company.article_mapping.auditor}) - مراقب الحسابات` },
-                ].map((artItem) => (
-                  <div key={artItem.key} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <p className="text-xs font-bold text-slate-800">{artItem.label}</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <textarea
-                        rows={2}
-                        value={customClauses[artItem.key]?.before || ""}
-                        onChange={(e) =>
-                          setCustomClauses((prev) => ({
-                            ...prev,
-                            [artItem.key]: { before: e.target.value, after: prev[artItem.key]?.after || "" },
-                          }))
-                        }
-                        placeholder="النص قبل التعديل (تلقائي إذا تُرك فارغاً)"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                      <textarea
-                        rows={2}
-                        value={customClauses[artItem.key]?.after || ""}
-                        onChange={(e) =>
-                          setCustomClauses((prev) => ({
-                            ...prev,
-                            [artItem.key]: { before: prev[artItem.key]?.before || "", after: e.target.value },
-                          }))
-                        }
-                        placeholder="النص بعد التعديل (تلقائي إذا تُرك فارغاً)"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
+                  {showCustomClauses && (
+                    <div className="space-y-3">
+                      {[
+                        {
+                          key: String(company.article_mapping.name),
+                          label: `المادة (${company.article_mapping.name}) - الاسم`,
+                        },
+                        {
+                          key: String(company.article_mapping.purpose),
+                          label: `المادة (${company.article_mapping.purpose}) - الغرض`,
+                        },
+                        {
+                          key: String(company.article_mapping.capital),
+                          label: `المادة (${company.article_mapping.capital}) - رأس المال/الحصص`,
+                        },
+                        {
+                          key: String(company.article_mapping.management_appointment),
+                          label: `المادة (${company.article_mapping.management_appointment}) - الإدارة`,
+                        },
+                        {
+                          key: String(company.article_mapping.management_powers),
+                          label: `المادة (${company.article_mapping.management_powers}) - الصلاحيات`,
+                        },
+                        {
+                          key: String(company.article_mapping.auditor),
+                          label: `المادة (${company.article_mapping.auditor}) - مراقب الحسابات`,
+                        },
+                      ].map((artItem) => (
+                        <div
+                          key={artItem.key}
+                          className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"
+                        >
+                          <p className="text-xs font-bold text-slate-800">{artItem.label}</p>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <textarea
+                              rows={2}
+                              value={customClauses[artItem.key]?.before || ""}
+                              onChange={(e) =>
+                                setCustomClauses((prev) => ({
+                                  ...prev,
+                                  [artItem.key]: {
+                                    before: e.target.value,
+                                    after: prev[artItem.key]?.after || "",
+                                  },
+                                }))
+                              }
+                              placeholder="النص قبل التعديل (تلقائي إذا تُرك فارغاً)"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <textarea
+                              rows={2}
+                              value={customClauses[artItem.key]?.after || ""}
+                              onChange={(e) =>
+                                setCustomClauses((prev) => ({
+                                  ...prev,
+                                  [artItem.key]: {
+                                    before: prev[artItem.key]?.before || "",
+                                    after: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="النص بعد التعديل (تلقائي إذا تُرك فارغاً)"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                ))}
+                  )}
+                </div>
+              )}
+
+              <GafiChecklist items={gafiChecklistItems} />
+
+              <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+                <p className="text-[11px] leading-5 text-amber-900">
+                  تنبيه بشري إلزامي: قد تتأثر القراءة الآلية للمستندات بالأختام أو خط اليد؛ راجع
+                  الأرقام والأسماء والصفة القانونية قبل الاعتماد.
+                </p>
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={userConfirmed}
+                    onChange={(e) => setUserConfirmed(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span className="text-xs font-extrabold text-slate-900">
+                    أقر بأنني راجعت كافة البيانات والصياغات القانونية وأتحمل مسئوليتها الكاملة *
+                  </span>
+                </label>
               </div>
-            )}
-          </div>
-        )}
 
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-2">
-          <p className="text-[11px] text-amber-900">
-            ⚠️ تنبيه بشري إلزامي: قد تتأثر القراءة الآلية للمستندات بالأختام أو خط اليد؛ راجع الأرقام والأسماء والصفة القانونية قبل الاعتماد.
-          </p>
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={userConfirmed}
-              onChange={(e) => setUserConfirmed(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-xs font-extrabold text-slate-900">
-              أقر بأنني راجعت كافة البيانات والصياغات القانونية وأتحمل مسئوليتها الكاملة *
-            </span>
-          </label>
-        </div>
+              {error && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+                  {error}
+                </div>
+              )}
 
-        <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-sky-950">ملفات حزمة GAFI الإضافية</h3>
-            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-800">
-              {generatedDocId ? "تم تضمينها في ZIP" : `سيتم تضمين ${displayedGafiSupplementalFiles.length} ملفاً`}
-            </span>
-          </div>
-          <ul className="space-y-1.5 text-xs text-slate-700">
-            {displayedGafiSupplementalFiles.map((file) => (
-              <li key={file.fileName} className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                <span dir="auto">{file.fileName}</span>
-              </li>
-            ))}
-            {!hasDisplayedManagerAcceptance && (
-              <li className="flex items-start gap-2 text-slate-500">
-                <span className="mt-0.5 w-4 shrink-0 text-center">—</span>
-                <span>لا يوجد تعيين مدير/عضو مجلس إدارة جديد؛ لن يُدرج إقرار قبول تعيين.</span>
-              </li>
-            )}
-            {!hasDisplayedForeignSheet && (
-              <li className="flex items-start gap-2 text-slate-500">
-                <span className="mt-0.5 w-4 shrink-0 text-center">—</span>
-                <span>لا توجد جنسية غير مصرية؛ لن تُدرج ورقة بيانات الاستعلام الأمني.</span>
-              </li>
-            )}
-          </ul>
-          {generatedSupplementalFileNames && (
-            <p className="border-t border-sky-200 pt-2 text-[11px] font-bold text-sky-900">
-              أسماء الملفات المثبتة وقت التوليد: {generatedSupplementalFileNames.join("، ")}
-            </p>
+              {generatedDocId ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-emerald-800">
+                    <CheckCircle2 className="h-5 w-5" />
+                    <span>تم توليد وتشفير كافة مستندات الملف بنجاح!</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-800 hover:bg-slate-50"
+                    >
+                      طباعة / PDF
+                    </button>
+                    <a
+                      href={`/api/documents/download/${generatedDocId}`}
+                      className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>تحميل الحزمة المشفرة (.ZIP)</span>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep(3)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                    <span>السابق</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed
+                    }
+                    onClick={handleGenerate}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 px-6 py-3 text-sm font-extrabold text-white shadow-md shadow-blue-700/20 hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50"
+                  >
+                    <FileArchive className="h-4 w-4" />
+                    <span>
+                      {loading ? "جاري التوليد والتشفير..." : "توليد وتشفير حزمة Word (.ZIP)"}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </section>
           )}
         </div>
-        </section>
 
-        {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
-
-        {generatedDocId ? (
-          <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5" />
-              <span>تم توليد وتشفير كافة مستندات الملف بنجاح!</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold"
-              >
-                🖨️ طباعة / PDF
-              </button>
-              <a href={`/api/documents/download/${generatedDocId}`} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2">
-                <Download className="w-4 h-4" />
-                <span>تحميل الحزمة المشفرة (.ZIP)</span>
-              </a>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
-            onClick={handleGenerate}
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            <FileArchive className="w-4 h-4" />
-            <span>{loading ? "جاري التوليد والتشفير..." : "توليد وتشفير جميع ملفات Word وحزمها في ZIP"}</span>
-          </button>
-        )}
-      </div>
-
-      {/* Live Legal Compliance Panel */}
-      <div className="lg:col-span-5">
-        <div className="max-h-[calc(100vh-3rem)] space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:sticky lg:top-6">
-          <section className="space-y-3 border-b border-slate-100 pb-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold text-slate-500">الشركة المختارة</p>
-                <p className="mt-1 truncate text-sm font-extrabold text-slate-900">{activeCompany.name_ar}</p>
-                <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700">
-                  {COMPANY_TYPE_LABELS[activeCompany.company_type]}
+        {/* Clean Concise Right Sticky Compliance Panel */}
+        <aside className="lg:col-span-4">
+          <div className="max-h-[calc(100vh-3rem)] space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:sticky lg:top-6">
+            <section className="space-y-3 border-b border-slate-100 pb-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-slate-500">الشركة المختارة</p>
+                  <p className="mt-1 truncate text-sm font-extrabold text-slate-900">
+                    {activeCompany.name_ar}
+                  </p>
+                  <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">
+                    {COMPANY_TYPE_LABELS[activeCompany.company_type]}
+                  </span>
+                </div>
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-700">
+                  {assemblyType === "ordinary" ? "جمعية عادية" : `${activeAmendmentCount} تعديل`}
                 </span>
               </div>
-              <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-800">
-                {activeAmendmentCount} تعديل
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-slate-600">حالة النصاب</p>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
-                isOpc ? "bg-blue-100 text-blue-800" :
-                  quorumMet ? "bg-emerald-100 text-emerald-800" :
-                    quorumIssue?.level === "error" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"
-              }`}>
-                {isOpc ? "مالك واحد — لا ينطبق النصاب الجماعي" : quorumMet ? "مستوفى" : "يحتاج مراجعة"}
-              </span>
-            </div>
-            <div>
-              <p className="mb-2 text-xs font-extrabold text-slate-700">ملفات .docx الإضافية في ZIP</p>
-              <ul className="space-y-1.5">
-                {displayedGafiSupplementalFiles.map((file) => (
-                  <li key={file.fileName} className="break-all rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-[10px] leading-4 text-slate-600" dir="auto">
-                    {file.fileName}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {generatedDocId ? (
-              <a href={`/api/documents/download/${generatedDocId}`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-700">
-                <Download className="h-4 w-4" /> تحميل حزمة ZIP
-              </a>
-            ) : (
-              <button
-                type="button"
-                disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
-                onClick={handleGenerate}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <FileArchive className="h-4 w-4" />
-                {loading ? "جاري التوليد والتشفير..." : "توليد حزمة المستندات"}
-              </button>
-            )}
-          </section>
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-amber-600" />
-              تقرير الفحص القانوني الفوري
-            </h3>
-            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${liveReport.isValid ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
-              {liveReport.isValid ? "جاهز للتوليد" : `${liveReport.errorsCount} أخطاء مانعة`}
-            </span>
-          </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-600">حالة النصاب</p>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                    isOpc
+                      ? "bg-blue-100 text-blue-800"
+                      : quorumMet
+                        ? "bg-emerald-100 text-emerald-800"
+                        : quorumIssue?.level === "error"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {isOpc ? "مالك واحد" : quorumMet ? "مستوفى ✓" : "يحتاج مراجعة"}
+                </span>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <p className="font-extrabold text-slate-800">
+                  مستندات الحزمة المشمولة ({displayedGafiSupplementalFiles.length} ملفاً إضافياً)
+                </p>
+                {!hasDisplayedManagerAcceptance && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    • بدون إقرار تعيين مدير لعدم وجود مدير جديد
+                  </p>
+                )}
+                {!hasDisplayedForeignSheet && (
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    • بدون استعلام أمني لعدم وجود جنسية أجنبية
+                  </p>
+                )}
+              </div>
+            </section>
 
-          <div className="space-y-2.5">
-            {liveReport.issues.map((issue, idx) => (
-              <div
-                key={idx}
-                className={`p-3 rounded-xl border text-xs ${
-                  issue.level === "error"
-                    ? "bg-rose-50 border-rose-200 text-rose-900"
-                    : issue.level === "warning"
-                    ? "bg-amber-50 border-amber-200 text-amber-900"
-                    : "bg-blue-50 border-blue-200 text-blue-900"
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <ShieldCheck className="h-5 w-5 text-blue-700" />
+                <span>الفحص القانوني الفوري</span>
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  liveReport.isValid ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
                 }`}
               >
-                <p className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{issue.title}</span>
-                </p>
-                <p className="mt-1 opacity-90 leading-relaxed">{issue.message}</p>
-                {issue.legal_reference && <p className="mt-1 text-[11px] font-bold opacity-75">السند: {issue.legal_reference}</p>}
-              </div>
-            ))}
+                {liveReport.isValid ? "جاهز" : `${liveReport.errorsCount} أخطاء`}
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {liveReport.issues.map((issue, idx) => (
+                <div
+                  key={idx}
+                  className={`rounded-xl border p-3 text-xs ${
+                    issue.level === "error"
+                      ? "border-rose-200 bg-rose-50 text-rose-900"
+                      : issue.level === "warning"
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-blue-200 bg-blue-50 text-blue-900"
+                  }`}
+                >
+                  <p className="flex items-center gap-1.5 font-bold">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{issue.title}</span>
+                  </p>
+                  <p className="mt-1 leading-relaxed opacity-90">{issue.message}</p>
+                  {issue.legal_reference && (
+                    <p className="mt-1 text-[11px] font-bold opacity-75">
+                      السند: {issue.legal_reference}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        </aside>
       </div>
-      </div>
+
+      {/* Mobile Bottom Action Bar */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
         <div className="min-w-0">
           <p className="truncate text-xs font-extrabold text-slate-900">{activeCompany.name_ar}</p>
-          <p className="text-[10px] font-bold text-slate-500">{activeAmendmentCount} تعديلات · {quorumMet || isOpc ? "الحالة القانونية سليمة" : "راجع النصاب"}</p>
+          <p className="text-[10px] font-bold text-slate-500">
+            المرحلة {activeStep}/4 · {quorumMet || isOpc ? "النصاب سليم" : "راجع النصاب"}
+          </p>
         </div>
         {generatedDocId ? (
-          <a href={`/api/documents/download/${generatedDocId}`} className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white">تحميل ZIP</a>
+          <a
+            href={`/api/documents/download/${generatedDocId}`}
+            className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white"
+          >
+            تحميل ZIP
+          </a>
+        ) : activeStep < 4 ? (
+          <button
+            type="button"
+            onClick={() => setActiveStep((s) => Math.min(4, s + 1) as 1 | 2 | 3 | 4)}
+            className="shrink-0 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white"
+          >
+            التالي ←
+          </button>
         ) : (
           <button
             type="button"
             disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
             onClick={handleGenerate}
-            className="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50"
           >
             {loading ? "جارٍ التوليد..." : "توليد الحزمة"}
           </button>

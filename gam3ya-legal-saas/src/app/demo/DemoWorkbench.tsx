@@ -181,37 +181,50 @@ export function DemoWorkbench() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-slate-900 text-white border-b border-slate-800">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400">
-              <Scale className="w-5 h-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm">
+              <Scale className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-extrabold flex items-center gap-2">
-                <FlaskConical className="w-4 h-4 text-amber-400" />
-                <span>معمل التجربة الفورية — قَيد (بيانات وهمية 100%)</span>
+              <h1 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                <FlaskConical className="h-4 w-4 text-blue-700" />
+                <span>معمل التجربة الفورية — جمعياتي (بيانات وهمية 100%)</span>
               </h1>
-              <p className="text-xs text-slate-400">أمثلة افتراضية بالكامل لتجربة الفحص القانوني وتوليد ملفات Word الأصلية (.docx + .zip)</p>
+              <p className="text-xs text-slate-500">
+                أمثلة افتراضية لتجربة الفحص القانوني وتوليد ملفات Word الأصلية (.docx + .zip)
+              </p>
             </div>
           </div>
-          <Link href="/login" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold">
-            دخول النظام الكامل
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/dashboard"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              لوحة التحكم
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-blue-800"
+            >
+              دخول المكتب
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(Object.entries(COMPANY_TYPE_LABELS) as Array<[CompanyType, string]>).map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setSelectedType(key)}
-              className={`p-3.5 rounded-2xl border text-start text-xs font-extrabold transition ${
+              className={`rounded-2xl border p-3.5 text-start text-xs font-extrabold transition ${
                 selectedType === key
-                  ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                  ? "border-blue-700 bg-blue-700 text-white shadow-sm"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-blue-50/50"
               }`}
             >
               {label}
@@ -219,35 +232,53 @@ export function DemoWorkbench() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold text-slate-900">{preset.company.name_ar}</h2>
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
                 س.ت: {preset.company.register_number}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs text-slate-600">
-              <div className="p-3 rounded-xl bg-slate-50"><strong>رأس المال:</strong> {preset.company.capital.toLocaleString("ar-EG")} ج.م</div>
-              <div className="p-3 rounded-xl bg-slate-50"><strong>مكتب السجل:</strong> {preset.company.register_office}</div>
-              <div className="p-3 rounded-xl bg-slate-50 col-span-2"><strong>الغرض:</strong> {preset.company.purpose_text}</div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <strong>رأس المال:</strong> {preset.company.capital.toLocaleString("ar-EG")} ج.م
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <strong>مكتب السجل:</strong> {preset.company.register_office}
+              </div>
+              <div className="col-span-2 rounded-xl bg-slate-50 p-3">
+                <strong>الغرض:</strong> {preset.company.purpose_text}
+              </div>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-rose-700 cursor-pointer">
-              <input type="checkbox" checked={blankMode} onChange={(e) => setBlankMode(e.target.checked)} />
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-rose-700">
+              <input
+                type="checkbox"
+                checked={blankMode}
+                onChange={(e) => setBlankMode(e.target.checked)}
+              />
               <span>تفعيل وضع النجوم الحمراء (***) لتوليد قوالب فارغة</span>
             </label>
 
-            {error && <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">{error}</div>}
+            {error && (
+              <div className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
+                {error}
+              </div>
+            )}
 
             <button
               type="button"
               disabled={downloading || !report.isValid}
               onClick={handleDownloadDemoZip}
-              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 py-3 text-sm font-extrabold text-white shadow-sm hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50"
             >
-              <Download className="w-4 h-4 text-amber-400" />
-              <span>{downloading ? "جاري توليد ملفات Word..." : "توليد وتحميل حزمة ملفات Word الأصلية (.ZIP) الآن"}</span>
+              <Download className="h-4 w-4" />
+              <span>
+                {downloading
+                  ? "جاري توليد ملفات Word..."
+                  : "توليد وتحميل حزمة ملفات Word الأصلية (.ZIP) الآن"}
+              </span>
             </button>
           </div>
 

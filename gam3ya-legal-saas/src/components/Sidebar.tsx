@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
   Briefcase,
   Building2,
+  ChevronDown,
   CreditCard,
   Factory,
   FilePlus2,
@@ -29,12 +30,12 @@ import { cn } from "@/lib/utils";
 
 const BILLING_NAV_ITEM = { href: "/billing", label: "الباقة والاشتراك", icon: CreditCard };
 
-const NAV_ITEMS = [
+const WORKSPACE_NAV_ITEMS = [
   { href: "/dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
-  { href: "/companies", label: "الشركات المسجلة", icon: Building2 },
-  { href: "/incorporations", label: "تأسيس جديد", icon: FilePlus2 },
-  { href: "/assemblies", label: "الجمعيات والمستندات", icon: FileStack },
-  { href: "/assemblies/new", label: "إنشاء جمعية جديدة", icon: PlusCircle },
+  { href: "/companies", label: "شركاتي", icon: Building2 },
+  { href: "/assemblies/new", label: "كتابة الجمعيات", icon: PlusCircle },
+  { href: "/assemblies", label: "سجل الجمعيات", icon: FileStack },
+  { href: "/incorporations", label: "ملفات التأسيس", icon: FilePlus2 },
   BILLING_NAV_ITEM,
   { href: "/settings", label: "ثوابت المكتب والأمان", icon: ShieldCheck },
 ];
@@ -43,13 +44,13 @@ const KB_NAV_ITEMS = [
   { href: "/knowledge/incorporation", label: "دليل التأسيس", icon: Scale },
   { href: "/knowledge/assemblies", label: "دليل الجمعيات", icon: BookOpen },
   { href: "/knowledge/activities", label: "الأنشطة والغرف", icon: Factory },
-  { href: "/services", label: "خدماتي (قريباً)", icon: Briefcase },
+  { href: "/services", label: "خدماتي", badge: "قريباً", icon: Briefcase },
 ];
 
 const ADMIN_NAV_ITEMS = [
-  { href: "/admin/payments", label: "مراجعة التحويلات (أدمن)", icon: Landmark },
+  { href: "/admin/payments", label: "مراجعة التحويلات", icon: Landmark },
   { href: "/audit-logs", label: "سجل الأمان", icon: ShieldAlert },
-  { href: "/demo", label: "معمل التجربة الفورية", icon: FlaskConical },
+  { href: "/demo", label: "معمل التجربة", icon: FlaskConical },
 ];
 
 export function Sidebar({
@@ -67,29 +68,43 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
 
   const regularNavItems = ENABLE_BILLING_UI
-    ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.href !== BILLING_NAV_ITEM.href);
+    ? WORKSPACE_NAV_ITEMS
+    : WORKSPACE_NAV_ITEMS.filter((item) => item.href !== BILLING_NAV_ITEM.href);
   const adminNavItems = isAdmin
     ? [...(!ENABLE_BILLING_UI ? [BILLING_NAV_ITEM] : []), ...ADMIN_NAV_ITEMS]
     : [];
-  const navItems = [...regularNavItems, ...adminNavItems];
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  const roleAr = role === "owner" ? "صاحب المكتب" : role === "lawyer" ? "محامٍ" : role;
 
   const navContent = (
-    <div className="flex flex-col h-full">
-      <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-2">
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-4">
         <Link
           href="/dashboard"
-          className="flex items-center gap-3 min-w-0"
+          className="flex min-w-0 items-center gap-2.5"
           onClick={() => setOpen(false)}
         >
-          <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center shadow-md shadow-blue-600/20 shrink-0">
-            <Scale className="w-5 h-5 text-white" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 shadow-md shadow-blue-600/20">
+            <Scale className="h-4.5 w-4.5 text-white" />
           </div>
           <div className="min-w-0">
-            <span className="text-lg font-extrabold text-slate-900 block leading-none">
+            <span className="block text-base font-extrabold leading-none text-slate-900">
               جمعياتي
             </span>
-            <span className="text-[11px] text-slate-500 block truncate mt-1">
+            <span className="mt-1 block truncate text-[11px] font-medium text-slate-500">
               {firmName}
             </span>
           </div>
@@ -98,104 +113,151 @@ export function Sidebar({
           type="button"
           onClick={() => setOpen(false)}
           aria-label="إغلاق القائمة"
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 shrink-0"
+          className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden"
         >
-          <X className="w-5 h-5" />
+          <X className="h-5 w-5" />
         </button>
       </div>
 
-      <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto">
-        {navItems.map((item, index) => {
-          const Icon = item.icon;
-          const isAdminSection = isAdmin && index === regularNavItems.length;
-          const exactOnly = item.href === "/dashboard" || item.href === "/assemblies";
-          const active = exactOnly
-            ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(item.href + "/");
-
-          return (
-            <div key={item.href}>
-              {isAdminSection && (
-                <p className="px-3.5 pt-4 pb-1.5 text-[11px] font-bold text-slate-400 border-t border-slate-100 mt-3">
-                  إدارة المنصة
-                </p>
-              )}
-              <Link
-                href={item.href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm",
-                  active
-                    ? "bg-blue-50 text-blue-700 font-bold shadow-sm"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium"
-                )}
-              >
-                <Icon
-                  className={cn(
-                    "w-4 h-4 shrink-0",
-                    active ? "text-blue-700" : "text-slate-400"
-                  )}
-                />
-                <span>{item.label}</span>
-              </Link>
-            </div>
-          );
-        })}
-
-        <div className="pt-3 mt-3 border-t border-slate-100 space-y-1">
-          <p className="px-3.5 pb-1 text-[11px] font-bold text-slate-400">
-            الدليل القانوني
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
+        <div className="space-y-1">
+          <p className="px-3 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+            مساحة العمل
           </p>
-          {KB_NAV_ITEMS.map((item) => {
+          {regularNavItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(item.href + "/");
+            const exactOnly = item.href === "/dashboard" || item.href === "/assemblies";
+            const active = exactOnly
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(item.href + "/");
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  "flex items-center gap-3 px-3.5 py-2 rounded-xl transition-all text-xs",
+                  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs transition-all sm:text-[13px]",
                   active
-                    ? "bg-blue-50 text-blue-700 font-bold shadow-sm"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium"
+                    ? "border border-blue-200 bg-blue-50 font-bold text-blue-700 shadow-sm"
+                    : "border border-transparent font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                 )}
               >
                 <Icon
                   className={cn(
-                    "w-4 h-4 shrink-0",
-                    active ? "text-blue-700" : "text-slate-400"
+                    "h-4 w-4 shrink-0",
+                    active ? "text-blue-700" : "text-slate-400",
                   )}
                 />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
         </div>
+
+        <details open className="group border-t border-slate-100 pt-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[10px] font-extrabold text-slate-400 [&::-webkit-details-marker]:hidden">
+            <span>الدليل القانوني</span>
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="space-y-0.5">
+            {KB_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href || pathname.startsWith(item.href + "/");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs transition-all",
+                    active
+                      ? "bg-blue-50 font-bold text-blue-700"
+                      : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0",
+                        active ? "text-blue-700" : "text-slate-400",
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge && (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        </details>
+
+        {isAdmin && adminNavItems.length > 0 && (
+          <details className="group border-t border-slate-100 pt-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[10px] font-extrabold text-slate-400 [&::-webkit-details-marker]:hidden">
+              <span>أدوات الإدارة</span>
+              <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-0.5">
+              {adminNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition-all",
+                      active
+                        ? "bg-blue-50 font-bold text-blue-700"
+                        : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0",
+                        active ? "text-blue-700" : "text-slate-400",
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </details>
+        )}
       </nav>
 
-      <div className="p-3.5 border-t border-slate-100 space-y-2">
-        <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-600 truncate">
-          <span className="font-bold text-slate-800">{userName}</span>{" "}
-          <span className="text-slate-400">({role})</span>
+      <div className="space-y-1.5 border-t border-slate-100 bg-white p-3">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-[11px]">
+          <span className="truncate font-bold text-slate-800">{userName}</span>
+          <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 border border-slate-200">
+            {roleAr}
+          </span>
         </div>
-        <Link
-          href="/"
-          onClick={() => setOpen(false)}
-          className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-        >
-          <Home className="w-3.5 h-3.5" />
-          <span>الصفحة الرئيسية</span>
-        </Link>
-        <form action={logoutAction}>
-          <button
-            type="submit"
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors"
+        <div className="grid grid-cols-2 gap-1.5">
+          <Link
+            href="/"
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
           >
-            <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
-          </button>
-        </form>
+            <Home className="h-3.5 w-3.5" />
+            <span>الرئيسية</span>
+          </Link>
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-2.5 py-2 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>خروج</span>
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );
@@ -203,45 +265,43 @@ export function Sidebar({
   return (
     <>
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between no-print">
-        <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-lg flex items-center justify-center shrink-0">
-            <Scale className="w-4 h-4 text-white" />
+      <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+        <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700">
+            <Scale className="h-4 w-4 text-white" />
           </div>
           <div className="min-w-0">
-            <span className="font-extrabold text-slate-900 block leading-none">
+            <span className="block text-sm font-extrabold leading-none text-slate-900">
               جمعياتي
             </span>
-            <span className="text-[11px] text-slate-500 block truncate">
-              {firmName}
-            </span>
+            <span className="mt-0.5 block truncate text-[11px] text-slate-500">{firmName}</span>
           </div>
         </Link>
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="فتح القائمة"
-          className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0"
+          className="shrink-0 rounded-lg p-2 text-slate-600 hover:bg-slate-100"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="h-5 w-5" />
         </button>
       </header>
 
       {/* Mobile Drawer */}
       {open && (
-        <div className="lg:hidden fixed inset-0 z-50 flex no-print">
+        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
             onClick={() => setOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl z-10">
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] bg-white shadow-2xl">
             {navContent}
           </aside>
         </div>
       )}
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 bg-white border-l border-slate-200 min-h-screen flex-col shrink-0 no-print">
+      <aside className="no-print hidden h-screen w-64 shrink-0 flex-col border-l border-slate-200 bg-white lg:sticky lg:top-0 lg:flex">
         {navContent}
       </aside>
     </>
