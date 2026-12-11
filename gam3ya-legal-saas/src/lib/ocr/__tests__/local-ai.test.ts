@@ -311,4 +311,125 @@ describe("Gemini OCR model discovery and fallback", () => {
       reason: "model not found: RAW GEMINI ERROR DETAILS",
     });
   });
+
+  it("coerces nulls, Arabic numerals, Arabic enum values, and DD/MM/YYYY dates instead of failing schema validation", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-3.8-flash"]);
+      return geminiResponse(200, {
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                name_ar: "شركة ايمرلد للتجارة",
+                name_en: null,
+                company_type: "شركة ذات مسئولية محدودة",
+                law_type: "قانون 159 لسنة 1981",
+                register_number: "٢٣٣٢٥٣",
+                register_office: null,
+                register_date: "02/05/2024",
+                address: null,
+                capital: "١٠٠٬٠٠٠ جنيه مصري",
+                total_shares: "1,000",
+                purpose_text: null,
+                partners: [{
+                  partner_type: "طبيعي",
+                  partner_role_type: "شريك",
+                  full_name: "أحمد محمد",
+                  gender: "ذكر",
+                  nationality: null,
+                  id_type: "بطاقة رقم قومي",
+                  id_number: "٢٩٠٠٨١٦٣٤٠٠٠٣١",
+                  address: null,
+                  shares: "٥٠٠",
+                  is_manager: "نعم",
+                }],
+                confidence_notes: [{ field: "address", note: "غير واضح" }],
+              }),
+            }],
+          },
+        }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(result.data.name_ar).toBe("شركة ايمرلد للتجارة");
+    expect(result.data.company_type).toBe("llc");
+    expect(result.data.law_type).toBe("law_159_1981");
+    expect(result.data.register_number).toBe("233253");
+    expect(result.data.register_date).toBe("2024-05-02");
+    expect(result.data.capital).toBe(100000);
+    expect(result.data.total_shares).toBe(1000);
+    expect(result.data.partners[0]).toMatchObject({
+      partner_type: "natural",
+      gender: "male",
+      id_type: "national_id",
+      id_number: "29008163400031",
+      shares: 500,
+      is_manager: true,
+    });
+    expect(result.data.confidence_notes).toHaveLength(1);
+  });
+
+  it("falls back to the next Gemini model when the first model returns invalid or empty JSON", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) {
+        return modelsResponse(["gemini-3.8-flash", "gemini-2.5-flash"]);
+      }
+      if (String(input).endsWith("/gemini-3.8-flash:generateContent")) {
+        return geminiResponse(200, {
+          candidates: [{ content: { parts: [{ text: "not valid json at all" }] } }],
+        });
+      }
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة ايمرلد"}' }] } }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
+  });
+
+  it("salvages truncated JSON when finishReason is MAX_TOKENS", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-3.8-flash"]);
+      return geminiResponse(200, {
+        candidates: [{
+          finishReason: "MAX_TOKENS",
+          content: {
+            parts: [{ text: '{"name_ar":"شركة ايمرلد","register_number":"12345","capital":50000,"purpose_text":"تجارة عامة ومقاولات' }],
+          },
+        }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
+    expect(result.data.register_number).toBe("12345");
+    expect(result.data.capital).toBe(50000);
+    expect(result.data.confidence_notes.some((n) => n.includes("اقتطاع"))).toBe(true);
+  });
+
+  it("retries without responseSchema when a model rejects responseSchema with HTTP 400", async () => {
+    let calls = 0;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).includes("/models?")) return modelsResponse(["gemini-3.8-flash"]);
+      calls += 1;
+      const body = JSON.parse(String(init?.body)) as { generationConfig?: { responseSchema?: unknown } };
+      if (body.generationConfig?.responseSchema) {
+        return geminiResponse(400, { error: { message: "Invalid JSON payload: responseSchema unsupported" } });
+      }
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة ايمرلد"}' }] } }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(calls).toBe(2);
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
+  });
 });

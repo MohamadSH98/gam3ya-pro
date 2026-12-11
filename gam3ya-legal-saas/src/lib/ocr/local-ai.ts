@@ -1,4 +1,4 @@
-import { ExtractedCompanySchema, type ExtractedCompanyData } from "./schema";
+import { ExtractedCompanySchema, GEMINI_COMPANY_RESPONSE_SCHEMA, type ExtractedCompanyData } from "./schema";
 
 const SYSTEM_PROMPT = `أنت خبير قانوني مصري متخصص في استخراج بيانات السجل التجاري وعقود تأسيس الشركات المصرية.
 استخرج البيانات التالية بدقة متناهية بصيغة JSON فقط بدون أي نص إضافي أو شرح خارج كائن الـ JSON.
@@ -43,6 +43,34 @@ const SYSTEM_PROMPT = `أنت خبير قانوني مصري متخصص في ا�
 
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+/**
+ * Best-effort repair for JSON that was cut off (e.g. MAX_TOKENS) or has trailing commas:
+ * closes any open string/array/object so the already-extracted fields are not lost.
+ */
+export function repairTruncatedJson(text: string): string {
+  const start = text.indexOf("{");
+  if (start === -1) return text;
+  let body = text.slice(start);
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (const char of body) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{" || char === "[") stack.push(char === "{" ? "}" : "]");
+    else if ((char === "}" || char === "]") && stack.length) stack.pop();
+  }
+  if (inString) body += '"';
+  body = body.replace(/,\s*$/, "").replace(/:\s*$/, ": null");
+  body += stack.reverse().join("");
+  return body.replace(/,\s*([}\]])/g, "$1");
+}
+
 function parseStrictJsonFromLlm(rawText: string): unknown {
   const cleaned = rawText
     .replace(/```json\s*/gi, "")
@@ -54,15 +82,21 @@ function parseStrictJsonFromLlm(rawText: string): unknown {
   } catch {
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
-    if (start === -1 || end === -1) {
-      throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        // fall through to repair
+      }
     }
-
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1));
-    } catch {
-      throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
+    if (start !== -1) {
+      try {
+        return JSON.parse(repairTruncatedJson(cleaned));
+      } catch {
+        // fall through
+      }
     }
+    throw new Error("لم يُرجع نموذج الذكاء الاصطناعي بيانات JSON صالحة.");
   }
 }
 
@@ -334,6 +368,48 @@ async function getAvailableGeminiModels(
   }
 }
 
+/**
+ * Parses and normalizes model output. Returns either the data or the recorded failure so the
+ * caller can move on to the next model instead of aborting the whole OCR request.
+ */
+function tryParseCompanyOutput(
+  rawText: string,
+  provider: ModelAttemptFailure["provider"],
+  modelId: string,
+  status: number,
+  failures: ModelAttemptFailure[],
+  bodySnippet: string,
+): { data: ExtractedCompanyData; failure?: undefined } | { data?: undefined; failure: ModelAttemptFailure } {
+  let parsedJson: unknown;
+  try {
+    parsedJson = parseStrictJsonFromLlm(rawText);
+  } catch {
+    const failure: ModelAttemptFailure = {
+      provider,
+      modelId,
+      status,
+      reason: rawText.trim() ? "invalid JSON output" : "empty model output",
+      responseBodySnippet: bodySnippet,
+    };
+    logModelFailure(failures, failure);
+    return { failure };
+  }
+
+  const root = Array.isArray(parsedJson) ? parsedJson[0] : parsedJson;
+  const result = ExtractedCompanySchema.safeParse(root && typeof root === "object" ? root : {});
+  if (result.success) return { data: result.data };
+
+  const failure: ModelAttemptFailure = {
+    provider,
+    modelId,
+    status,
+    reason: `schema mismatch: ${result.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`,
+    responseBodySnippet: bodySnippet,
+  };
+  logModelFailure(failures, failure);
+  return { failure };
+}
+
 async function parseAndValidateOutput(
   rawText: string,
   provider: ModelAttemptFailure["provider"],
@@ -342,19 +418,9 @@ async function parseAndValidateOutput(
   failures: ModelAttemptFailure[],
   bodySnippet: string,
 ): Promise<ExtractedCompanyData> {
-  try {
-    return ExtractedCompanySchema.parse(parseStrictJsonFromLlm(rawText));
-  } catch {
-    const failure: ModelAttemptFailure = {
-      provider,
-      modelId,
-      status,
-      reason: "invalid JSON output or schema",
-      responseBodySnippet: bodySnippet,
-    };
-    logModelFailure(failures, failure);
-    throw new Error(failureMessage(failure));
-  }
+  const result = tryParseCompanyOutput(rawText, provider, modelId, status, failures, bodySnippet);
+  if (result.failure) throw new Error(failureMessage(result.failure));
+  return result.data;
 }
 
 async function extractWithOpenRouter(params: {
@@ -524,15 +590,18 @@ async function extractWithGemini(params: {
             },
           },
         ];
-    const body = JSON.stringify({
+    const buildBody = (withSchema: boolean) => JSON.stringify({
       system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: userParts }],
       generationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 16384,
         responseMimeType: "application/json",
+        ...(withSchema ? { responseSchema: GEMINI_COMPANY_RESPONSE_SCHEMA } : {}),
       },
     });
+    const bodyWithSchema = buildBody(true);
+    const bodyWithoutSchema = buildBody(false);
     const distinctModelIds = new Set<string>();
 
     for (const apiKey of apiKeys) {
@@ -567,45 +636,70 @@ async function extractWithGemini(params: {
           distinctModelIds.add(modelId.toLowerCase());
         }
 
-        const request = createTimeoutSignal(controller.signal, GEMINI_MODEL_TIMEOUT_MS);
-        let response: Response;
-        let responseText: string;
-        try {
-          response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey,
+        const callModel = async (requestBody: string) => {
+          const request = createTimeoutSignal(controller.signal, GEMINI_MODEL_TIMEOUT_MS);
+          try {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": apiKey,
+                },
+                signal: request.signal,
+                body: requestBody,
+              }
+            );
+            const text = await readResponseBody(res);
+            if (request.timedOut()) throw new Error("Gemini response timed out");
+            return { response: res, responseText: text };
+          } catch (error) {
+            const timedOut = request.timedOut();
+            return {
+              failure: {
+                provider: "gemini" as const,
+                modelId,
+                status: null,
+                reason: timedOut
+                  ? `request timed out after ${GEMINI_MODEL_TIMEOUT_MS} ms`
+                  : error instanceof Error ? error.message : "request failed",
+                responseBodySnippet: "(no HTTP response)",
+                timedOut,
               },
-              signal: request.signal,
-              body,
-            }
-          );
-          responseText = await readResponseBody(response);
-          if (request.timedOut()) throw new Error("Gemini response timed out");
-        } catch (error) {
-          const timedOut = request.timedOut();
-          const failure: ModelAttemptFailure = {
+            };
+          } finally {
+            request.dispose();
+          }
+        };
+
+        let attempt = await callModel(bodyWithSchema);
+        // Some models reject structured-output schemas with HTTP 400; retry the same model
+        // once with plain JSON mode before giving up.
+        if (
+          attempt.response?.status === 400 &&
+          /schema|response_?schema|responseSchema/i.test(attempt.responseText || "")
+        ) {
+          attempt = await callModel(bodyWithoutSchema);
+        }
+
+        if (attempt.failure || !attempt.response) {
+          const failure: ModelAttemptFailure = attempt.failure ?? {
             provider: "gemini",
             modelId,
             status: null,
-            reason: timedOut
-              ? `request timed out after ${GEMINI_MODEL_TIMEOUT_MS} ms`
-              : error instanceof Error ? error.message : "request failed",
+            reason: "request failed",
             responseBodySnippet: "(no HTTP response)",
-            timedOut,
           };
           logModelFailure(failures, failure);
           lastFailure = failure;
-          if (!timedOut) throw new Error(failureMessage(failure));
+          if (!failure.timedOut) throw new Error(failureMessage(failure));
           if (controller.signal.aborted) break;
           continue;
-        } finally {
-          request.dispose();
         }
 
+        const response = attempt.response;
+        const responseText = attempt.responseText ?? "";
         const snippet = responseBodySnippet(responseText);
         if (!response.ok) {
           const failure: ModelAttemptFailure = {
@@ -642,31 +736,25 @@ async function extractWithGemini(params: {
         }
 
         const candidate = payload.candidates?.[0];
-        if (candidate?.finishReason === "MAX_TOKENS") {
-          const failure: ModelAttemptFailure = {
-            provider: "gemini",
-            modelId,
-            status: response.status,
-            reason: "output truncated: MAX_TOKENS",
-            responseBodySnippet: snippet,
-          };
-          logModelFailure(failures, failure);
-          throw new Error(failureMessage(failure));
-        }
-
         const rawText = candidate?.content?.parts
           ?.filter((part) => part.thought !== true && typeof part.text === "string")
           .map((part) => part.text)
           .join("") || "";
-        const data = await parseAndValidateOutput(
-          rawText,
-          "gemini",
-          modelId,
-          response.status,
-          failures,
-          snippet,
-        );
-        return { data, modeUsed: "gemini-cloud", modelUsed: modelId };
+
+        // Even when output was truncated (MAX_TOKENS), try to salvage the extracted fields.
+        const parsed = tryParseCompanyOutput(rawText, "gemini", modelId, response.status, failures, snippet);
+        if (parsed.data) {
+          if (candidate?.finishReason === "MAX_TOKENS") {
+            parsed.data.confidence_notes.push("تم اقتطاع جزء من مخرجات القراءة لطول المستند؛ راجع الحقول الأخيرة يدوياً.");
+          }
+          return { data: parsed.data, modeUsed: "gemini-cloud", modelUsed: modelId };
+        }
+
+        // Invalid / empty / truncated output from this model: move on to the next model.
+        lastFailure = candidate?.finishReason === "MAX_TOKENS"
+          ? { ...parsed.failure, reason: "output truncated: MAX_TOKENS" }
+          : parsed.failure;
+        continue;
       }
     }
 
@@ -869,18 +957,6 @@ export async function generateStructuredJsonWithGemini(params: {
         }
 
         const candidate = payload.candidates?.[0];
-        if (candidate?.finishReason === "MAX_TOKENS") {
-          lastFailure = {
-            provider: "gemini",
-            modelId,
-            status: response.status,
-            reason: "output truncated: MAX_TOKENS",
-            responseBodySnippet: snippet,
-          };
-          logModelFailure(failures, lastFailure);
-          throw new Error(failureMessage(lastFailure));
-        }
-
         const rawText = candidate?.content?.parts
           ?.filter((part) => part.thought !== true && typeof part.text === "string")
           .map((part) => part.text)
@@ -892,11 +968,13 @@ export async function generateStructuredJsonWithGemini(params: {
             provider: "gemini",
             modelId,
             status: response.status,
-            reason: error instanceof Error ? error.message : "invalid JSON output",
+            reason: candidate?.finishReason === "MAX_TOKENS"
+              ? "output truncated: MAX_TOKENS"
+              : error instanceof Error ? error.message : "invalid JSON output",
             responseBodySnippet: snippet,
           };
           logModelFailure(failures, lastFailure);
-          throw new Error(failureMessage(lastFailure));
+          continue;
         }
       }
     }
