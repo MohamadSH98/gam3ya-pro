@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getAuthenticatedContext } from "@/lib/supabase/server";
+import { getAuthenticatedContext, createServiceRoleClient } from "@/lib/supabase/server";
 
 const TxIdSchema = z.string().uuid();
 
@@ -15,7 +15,8 @@ export async function approveDirectPaymentAction(formData: FormData) {
   const parsed = TxIdSchema.safeParse(formData.get("tx_id"));
   if (!parsed.success) return;
 
-  await auth.supabase.rpc("activate_subscription_for_tx", {
+  const adminClient = createServiceRoleClient();
+  await adminClient.rpc("activate_subscription_for_tx", {
     p_tx_id: parsed.data,
     p_external_tx_id: null,
     p_reviewer_id: auth.user.id,

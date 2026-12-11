@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { decryptBuffer, hashToken } from "@/lib/security/encryption";
 import { downloadEncryptedObject } from "@/lib/security/r2";
@@ -23,7 +23,7 @@ export async function GET(
       return NextResponse.json({ error: "تجاوزت الحد المسموح للتحميل." }, { status: 429 });
     }
 
-    const supabase = await createClient();
+    const supabase = createServiceRoleClient();
     const tokenHash = hashToken(token);
 
     const { data, error } = await supabase.rpc("consume_download_token", {

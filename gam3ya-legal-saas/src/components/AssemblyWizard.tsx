@@ -317,6 +317,11 @@ export function AssemblyWizard({
   const initialToday = getTodayDate();
 
   const [selectedId, setSelectedId] = useState(initialId);
+  const [assemblyType, setAssemblyType] = useState<"extraordinary" | "ordinary">("extraordinary");
+  const [fiscalYear, setFiscalYear] = useState(String(new Date().getFullYear() - 1));
+  const [userConfirmed, setUserConfirmed] = useState(false);
+  const [showCustomClauses, setShowCustomClauses] = useState(false);
+  const [customClauses, setCustomClauses] = useState<Record<string, { before?: string; after?: string }>>({});
   const company = companies.find((c) => c.id === selectedId);
   const registeredPartners = getRegisteredPartners(company);
   const [assemblyDate, setAssemblyDate] = useState(initialToday);
@@ -840,6 +845,8 @@ export function AssemblyWizard({
     modify_purpose: modifyPurpose,
     modify_shares: modifyShares,
     modify_management: modifyManagement,
+    has_in_kind_shares: hasInKindShares,
+    assembly_type: assemblyType,
   });
   const presetValues: AssemblyPresetValues = {
     newAddress,
@@ -909,6 +916,9 @@ export function AssemblyWizard({
   const liveReport = validateAssemblyCompliance({
     company,
     firmFixedData,
+    assembly_type: assemblyType,
+    fiscal_year: fiscalYear,
+    user_confirmed: userConfirmed,
     assembly_date: assemblyDate,
     assembly_time: assemblyTime,
     assembly_location: isOpc ? undefined : meetingLocation,
@@ -933,6 +943,7 @@ export function AssemblyWizard({
       capital_modification: modifyCapital,
       capital_increase: capitalIncrease,
       resolution_text: resolutionText,
+      custom_clauses: Object.keys(customClauses).length > 0 ? customClauses : undefined,
     },
     old_partners: registeredPartners,
     new_partners: effectiveNewPartners,
@@ -965,10 +976,17 @@ export function AssemblyWizard({
   ].filter(Boolean).length;
 
   async function handleGenerate() {
+    if (!userConfirmed) {
+      setError("يجب تأكيد مراجعة البيانات وتحمل المسئولية القانونية قبل التوليد.");
+      return;
+    }
     setError(null);
     setLoading(true);
     const res = await generateAssemblyAction({
       company_id: activeCompany.id,
+      assembly_type: assemblyType,
+      fiscal_year: assemblyType === "ordinary" ? fiscalYear : undefined,
+      user_confirmed: userConfirmed,
       assembly_date: assemblyDate,
       assembly_time: assemblyTime,
       assembly_location: isOpc ? undefined : meetingLocation,
@@ -994,6 +1012,7 @@ export function AssemblyWizard({
         capital_modification: modifyCapital,
         capital_increase: capitalIncrease,
         resolution_text: resolutionText,
+        custom_clauses: Object.keys(customClauses).length > 0 ? customClauses : undefined,
       },
       custom_transfers: modifyShares ? computedTransfers : undefined,
       new_partners: effectiveNewPartners,
@@ -1029,6 +1048,56 @@ export function AssemblyWizard({
       </nav>
       <div className="grid grid-cols-1 gap-6 pb-20 lg:grid-cols-12 lg:pb-0">
       <div className="lg:col-span-7 space-y-5">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold text-slate-900">نوع الجمعية العامة</h2>
+            <span className="text-[11px] font-bold text-slate-500">اختر عادية (سنوية) أو غير عادية (تعديلات عقد)</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setAssemblyType("extraordinary")}
+              className={`p-3 rounded-xl border text-right transition ${
+                assemblyType === "extraordinary"
+                  ? "border-amber-500 bg-amber-50 text-slate-900"
+                  : "border-slate-200 bg-slate-50 text-slate-700"
+              }`}
+            >
+              <p className="text-xs font-extrabold">جمعية عامة غير عادية (تعديلات العقد)</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">تعديل الاسم، الغرض، الحصص، رأس المال، المديرين، المقر أو المراقب</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssemblyType("ordinary")}
+              className={`p-3 rounded-xl border text-right transition ${
+                assemblyType === "ordinary"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                  : "border-slate-200 bg-slate-50 text-slate-700"
+              }`}
+            >
+              <p className="text-xs font-extrabold">جمعية عامة عادية (سنوية — قرار 270/2023)</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">اعتماد القوائم المالية، إبراء الذمة، الأرباح، ومراقب الحسابات (مهلة 21 يوماً)</p>
+            </button>
+          </div>
+          {assemblyType === "ordinary" && (
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <label className="text-xs font-bold text-slate-700">
+                السنة المالية محل الاعتماد:
+                <input
+                  type="text"
+                  value={fiscalYear}
+                  onChange={(e) => setFiscalYear(e.target.value)}
+                  dir="ltr"
+                  className="mr-2 w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                />
+              </label>
+              <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                تنبيه م 203 لائحة: دعوة الجمعية العادية قبل الانعقاد بـ 21 يوماً على الأقل (أو حضور 100%).
+              </span>
+            </div>
+          )}
+        </section>
+
         <section id="assembly-stage-1" className="rounded-2xl border border-violet-200 bg-gradient-to-l from-violet-50 to-white p-5 shadow-sm" aria-labelledby="quick-command-title">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-violet-700" aria-hidden="true" />
@@ -1588,10 +1657,10 @@ export function AssemblyWizard({
               <input type="checkbox" checked={modifyAuditor} onChange={(e) => setModifyAuditor(e.target.checked)} />
               <span>مراقب الحسابات (مادة {company.article_mapping.auditor})</span>
             </label>
-            {company.company_type === "jsc" && (
+            {(company.company_type === "jsc" || company.company_type === "llc" || company.company_type === "opc") && (
               <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200">
                 <input type="checkbox" checked={hasInKindShares} onChange={(e) => setHasInKindShares(e.target.checked)} />
-                <span>حصص عينية (تقييم خبراء نوفمبر 2026)</span>
+                <span>حصة عينية (قرار 457 وسجل 567 لسنة 2026)</span>
               </label>
             )}
           </div>
@@ -1715,6 +1784,80 @@ export function AssemblyWizard({
         )}
         <GafiChecklist items={gafiChecklistItems} />
 
+        {assemblyType === "extraordinary" && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-slate-900">تخصيص صياغة «المادة قبل التعديل / بعد التعديل» (اختياري)</p>
+              <button
+                type="button"
+                onClick={() => setShowCustomClauses((v) => !v)}
+                className="text-xs font-bold text-amber-700 hover:underline"
+              >
+                {showCustomClauses ? "إخفاء التخصيص" : "فتح محرر المواد"}
+              </button>
+            </div>
+            {showCustomClauses && (
+              <div className="space-y-3">
+                {[
+                  { key: String(company.article_mapping.name), label: `المادة (${company.article_mapping.name}) - الاسم` },
+                  { key: String(company.article_mapping.purpose), label: `المادة (${company.article_mapping.purpose}) - الغرض` },
+                  { key: String(company.article_mapping.capital), label: `المادة (${company.article_mapping.capital}) - رأس المال/الحصص` },
+                  { key: String(company.article_mapping.management_appointment), label: `المادة (${company.article_mapping.management_appointment}) - الإدارة` },
+                  { key: String(company.article_mapping.management_powers), label: `المادة (${company.article_mapping.management_powers}) - الصلاحيات` },
+                  { key: String(company.article_mapping.auditor), label: `المادة (${company.article_mapping.auditor}) - مراقب الحسابات` },
+                ].map((artItem) => (
+                  <div key={artItem.key} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-xs font-bold text-slate-800">{artItem.label}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <textarea
+                        rows={2}
+                        value={customClauses[artItem.key]?.before || ""}
+                        onChange={(e) =>
+                          setCustomClauses((prev) => ({
+                            ...prev,
+                            [artItem.key]: { before: e.target.value, after: prev[artItem.key]?.after || "" },
+                          }))
+                        }
+                        placeholder="النص قبل التعديل (تلقائي إذا تُرك فارغاً)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                      <textarea
+                        rows={2}
+                        value={customClauses[artItem.key]?.after || ""}
+                        onChange={(e) =>
+                          setCustomClauses((prev) => ({
+                            ...prev,
+                            [artItem.key]: { before: prev[artItem.key]?.before || "", after: e.target.value },
+                          }))
+                        }
+                        placeholder="النص بعد التعديل (تلقائي إذا تُرك فارغاً)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-2">
+          <p className="text-[11px] text-amber-900">
+            ⚠️ تنبيه بشري إلزامي: قد تتأثر القراءة الآلية للمستندات بالأختام أو خط اليد؛ راجع الأرقام والأسماء والصفة القانونية قبل الاعتماد.
+          </p>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={userConfirmed}
+              onChange={(e) => setUserConfirmed(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span className="text-xs font-extrabold text-slate-900">
+              أقر بأنني راجعت كافة البيانات والصياغات القانونية وأتحمل مسئوليتها الكاملة *
+            </span>
+          </label>
+        </div>
+
         <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-sky-950">ملفات حزمة GAFI الإضافية</h3>
@@ -1758,15 +1901,24 @@ export function AssemblyWizard({
               <CheckCircle2 className="w-5 h-5" />
               <span>تم توليد وتشفير كافة مستندات الملف بنجاح!</span>
             </div>
-            <a href={`/api/documents/download/${generatedDocId}`} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2">
-              <Download className="w-4 h-4" />
-              <span>تحميل الحزمة المشفرة (.ZIP)</span>
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold"
+              >
+                🖨️ طباعة / PDF
+              </button>
+              <a href={`/api/documents/download/${generatedDocId}`} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2">
+                <Download className="w-4 h-4" />
+                <span>تحميل الحزمة المشفرة (.ZIP)</span>
+              </a>
+            </div>
           </div>
         ) : (
           <button
             type="button"
-            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0}
+            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
             onClick={handleGenerate}
             className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
           >
@@ -1819,7 +1971,7 @@ export function AssemblyWizard({
             ) : (
               <button
                 type="button"
-                disabled={loading || !liveReport.isValid || presetInputErrors.length > 0}
+                disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
                 onClick={handleGenerate}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1872,7 +2024,7 @@ export function AssemblyWizard({
         ) : (
           <button
             type="button"
-            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0}
+            disabled={loading || !liveReport.isValid || presetInputErrors.length > 0 || !userConfirmed}
             onClick={handleGenerate}
             className="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50"
           >

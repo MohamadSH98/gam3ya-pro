@@ -45,8 +45,11 @@ export function CompanyForm() {
   const [isRepOffice, setIsRepOffice] = useState(false);
   const [targetTransform, setTargetTransform] = useState<"llc" | "jsc">("llc");
   const [registerNumber, setRegisterNumber] = useState("");
+  const [unifiedRegisterNum, setUnifiedRegisterNum] = useState("");
+  const [entityNationalNum, setEntityNationalNum] = useState("");
   const [registerOffice, setRegisterOffice] = useState("استثمار القاهرة");
   const [registerDate, setRegisterDate] = useState("");
+  const [registerExpiryDate, setRegisterExpiryDate] = useState("");
   const [address, setAddress] = useState("");
   const [capital, setCapital] = useState(50000);
   const [authorizedCapital, setAuthorizedCapital] = useState<number | "">("");
@@ -140,8 +143,11 @@ export function CompanyForm() {
       is_rep_office: isRepOffice,
       target_transformed_type: targetTransform,
       register_number: registerNumber,
+      unified_register_num: unifiedRegisterNum || undefined,
+      entity_national_num: entityNationalNum || undefined,
       register_office: registerOffice,
       register_date: registerDate || null,
+      register_expiry_date: registerExpiryDate || null,
       address,
       capital: Number(capital),
       authorized_capital: authorizedCapital === "" ? null : Number(authorizedCapital),
@@ -170,6 +176,11 @@ export function CompanyForm() {
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       <form onSubmit={handleSubmit} className="order-last space-y-5 lg:order-first lg:col-span-7">
         {error && <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">{error}</div>}
+
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>بيانات هذه الشركة ومستنداتها مشفرة بتشفير AES-256-GCM ومقصورة على مكتبك فقط، ويمكنك حذفها نهائياً في أي وقت من صفحة الشركات.</span>
+        </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
           <h3 className="text-sm font-extrabold text-slate-900">1. البيانات الأساسية والسمة التجارية</h3>
@@ -241,7 +252,24 @@ export function CompanyForm() {
               <label className="block text-xs font-bold text-slate-600 mb-1">تاريخ مستخرج السجل التجاري</label>
               <input type="date" value={registerDate} onChange={(e) => setRegisterDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">الرقم الموحد للسجل التجاري (اختياري)</label>
+              <input inputMode="numeric" placeholder="الرقم الموحد" value={unifiedRegisterNum} onChange={(e) => setUnifiedRegisterNum(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">الرقم القومي للمنشأة (اختياري)</label>
+              <input inputMode="numeric" placeholder="الرقم القومي للمنشأة" value={entityNationalNum} onChange={(e) => setEntityNationalNum(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">صلاحية السجل / ساري حتى (اختياري)</label>
+              <input type="date" value={registerExpiryDate} onChange={(e) => setRegisterExpiryDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
           </div>
+        </div>
+
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>بيانات هذه الشركة ومستنداتها مشفرة بتشفير AES-256-GCM ومقصورة على مكتبك فقط، ويمكنك حذفها نهائياً في أي وقت من صفحة الشركات.</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
@@ -300,6 +328,11 @@ export function CompanyForm() {
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2 text-xs text-emerald-900">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>بيانات هذه الشركة ومستنداتها مشفرة بتشفير AES-256-GCM ومقصورة على مكتبك فقط، ويمكنك حذفها نهائياً في أي وقت من صفحة الشركات.</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">

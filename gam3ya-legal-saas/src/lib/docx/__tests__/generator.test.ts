@@ -236,4 +236,40 @@ describe("generateAssemblyDocumentsBundle", () => {
     expect(result.files.some((file) => file.docType === "manager_acceptance_declaration")).toBe(false);
     expect(result.files.some((file) => file.docType === "foreign_security_clearance_data")).toBe(false);
   });
+
+  it("generates Ordinary General Assembly minutes with Decree 270/2023 declaration", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      assembly_type: "ordinary",
+      fiscal_year: "2025",
+    }, report);
+    const ordDoc = result.files.find((f) => f.docType === "ordinary_minutes");
+    expect(ordDoc).toBeDefined();
+    const ordXml = await JSZip.loadAsync(ordDoc!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+    expect(ordXml).toContain("الجمعية العامة العادية");
+    expect(ordXml).toContain("270 لسنة 2023");
+    expect(ordXml).toContain("2025");
+  });
+
+  it("renders custom before/after article clauses in LLC amendment contract", async () => {
+    const result = await generateAssemblyDocumentsBundle({
+      ...assembly,
+      amendments: {
+        ...assembly.amendments,
+        custom_clauses: {
+          "38": {
+            before: "نص مخصص قبل التعديل للمادة 38",
+            after: "نص مخصص بعد التعديل للمادة 38",
+          },
+        },
+      },
+    }, report);
+    const amendDoc = result.files.find((f) => f.docType === "amendment_contract");
+    expect(amendDoc).toBeDefined();
+    const amendXml = await JSZip.loadAsync(amendDoc!.buffer)
+      .then((doc) => doc.file("word/document.xml")!.async("string"));
+    expect(amendXml).toContain("نص مخصص قبل التعديل للمادة 38");
+    expect(amendXml).toContain("نص مخصص بعد التعديل للمادة 38");
+  });
 });

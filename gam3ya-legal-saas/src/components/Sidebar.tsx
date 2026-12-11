@@ -4,8 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
+  Briefcase,
   Building2,
   CreditCard,
+  Factory,
   FilePlus2,
   FileText,
   FlaskConical,
@@ -13,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Scale,
   Settings,
   ShieldAlert,
   X,
@@ -31,6 +35,13 @@ const NAV_ITEMS = [
   { href: "/assemblies", label: "الجمعيات والمستندات", icon: FileText },
   BILLING_NAV_ITEM,
   { href: "/settings", label: "ثوابت المكتب والتفويضات", icon: Settings },
+];
+
+const KB_NAV_ITEMS = [
+  { href: "/knowledge/incorporation", label: "دليل التأسيس", icon: Scale },
+  { href: "/knowledge/assemblies", label: "دليل الجمعيات", icon: BookOpen },
+  { href: "/knowledge/activities", label: "الأنشطة والغرف", icon: Factory },
+  { href: "/services", label: "خدماتي (قريباً)", icon: Briefcase },
 ];
 
 const ADMIN_NAV_ITEMS = [
@@ -83,6 +94,30 @@ export function Sidebar({ firmName, userName, role, isAdmin }: {
             </div>
           );
         })}
+
+        <div className="pt-3 mt-3 border-t border-slate-800 space-y-1">
+          <p className="px-3.5 pb-1 text-[10px] font-bold text-slate-500">
+            الدليل القانوني والخدمات
+          </p>
+          {KB_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition",
+                  active ? "bg-amber-600 text-white font-bold" : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                )}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </nav>
 
       <div className="p-4 border-t border-slate-800">

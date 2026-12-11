@@ -147,6 +147,21 @@ export function validateAssemblyCompliance(
           message: `تاريخ الدعوة (${formatDateDMY(input.invitation_date)}) يوافق "${invHoliday}".`,
         });
       }
+      if (input.assembly_type === "ordinary" && input.assembly_date) {
+        const diffMs =
+          new Date(`${input.assembly_date.split("T")[0]}T12:00:00Z`).getTime() -
+          new Date(`${input.invitation_date.split("T")[0]}T12:00:00Z`).getTime();
+        const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+        if (diffDays < 21) {
+          issues.push({
+            code: "ORDINARY_NOTICE_PERIOD_UNDER_21",
+            level: "error",
+            title: "مهلة دعوة الجمعية العامة العادية أقل من 21 يوماً",
+            message: `الفرق بين تاريخ الدعوة وتاريخ الجمعية العادية هو ${diffDays} يوماً؛ يشترط القانون إرسال الدعوات قبل الاجتماع بـ 21 يوماً على الأقل (أو حضور 100% وتنازل الحاضرين).`,
+            legal_reference: "المادة 203 من اللائحة التنفيذية للقانون 159 لسنة 1981",
+          });
+        }
+      }
     }
   }
 
@@ -195,8 +210,8 @@ export function validateAssemblyCompliance(
         code: "OPC_MIN_CAPITAL_VIOLATION",
         level: "error",
         title: "رأس المال أقل من الحد الأدنى لشركة الشخص الواحد (1,000 ج.م)",
-        message: `رأس المال المسجل (${company.capital} ج.م) يقل عن الحد الأدنى القانوني البالغ 1,000 جنيه مصري مع شهادة بنكية بالإيداع الكامل.`,
-        legal_reference: "المادة 129 مكرراً (1) وقرار رئيس الوزراء رقم 946 لسنة 2022",
+        message: `رأس المال المسجل (${company.capital} ج.م) يقل عن الحد الأدنى القانوني البالغ 1,000 جنيه مصري مدفوعة بالكامل عند التأسيس.`,
+        legal_reference: "المادة 287 مكرر (2) المعدلة بقرار رئيس مجلس الوزراء رقم 2928 لسنة 2022",
       });
     }
     if (amendments.modify_shares) {
@@ -508,6 +523,39 @@ export function validateAssemblyCompliance(
       level: "info",
       title: `سيتم توليد ${foreignClearanceTargets.length} نموذج استعلام أمني تلقائياً`,
       message: "تم رصد أجانب بالملف؛ سيتم توليد نموذج استعلام أمني مستقل لكل شخص مع كتابة العنوان بالدولة فقط.",
+    });
+  }
+
+  if (amendments.has_in_kind_shares && (ctype === "jsc" || ctype === "llc" || ctype === "opc")) {
+    issues.push({
+      code: "IN_KIND_VALUATION_DECREE_457_567_2026",
+      level: "info",
+      title: "ضوابط الحصة العينية بعد قرار 457 لسنة 2026 وسجل الخبراء 567/2026",
+      message:
+        ctype === "jsc"
+          ? "يلزم تقييم الحصة العينية من خبير مقيد بسجل الهيئة (567/2026 — القسم المالي للأشخاص الاعتبارية فقط) والتحقق عبر لجنة الهيئة خلال 30 يوماً (الملحق 6، صلاحية 6 شهور، إقرار موثق، مهل توفيق الأوضاع 26 فبراير و26 نوفمبر 2027)."
+          : "يلزم تقييم الحصة العينية من خبير مقيد بسجل الهيئة (567/2026) والتحقق عبر الإدارة المختصة خلال شهر بحد أقصى (الملحق 6، الفصل الخامس) مع إقرار عدم ترتيب حقوق عينية بصحة توقيع بنكي (تُراجع نصوص قرار 567 الرسمية عند التقديم).",
+      legal_reference: "قرار 457 لسنة 2026 (ساري 26 نوفمبر 2026) والملحق 6 وقرار 567 لسنة 2026",
+    });
+  }
+
+  if (amendments.modify_shares) {
+    issues.push({
+      code: "MANDATORY_SHARE_LEDGER_DEC_2026",
+      level: "warning",
+      title: "دفتر الحصص إجباري في التنازل ونقل الحصص (تحديث 8 ديسمبر 2026)",
+      message: "يلزم تقديم دفتر الحصص المثبت به التنازل أمام الهيئة العامة للاستثمار بجانب عقود بيع الحصص الموقعة على كل صفحة.",
+      legal_reference: "ضوابط تقديم ملفات نقل الحصص بهيئة الاستثمار (GAFI)",
+    });
+  }
+
+  if (amendments.modify_management) {
+    issues.push({
+      code: "DECREE_664_2026_MANAGER_ACCEPTANCE",
+      level: "info",
+      title: "إثبات قبول تعيين المدير الجديد (قرار الهيئة 664 لسنة 2026)",
+      message: "يُراعى استيفاء أحد البدائل الأربعة لإثبات قبول التعيين وفق قرار الهيئة رقم 664 لسنة 2026 مع مراجعة النص الرسمي وأصل إثبات الشخصية الساري.",
+      legal_reference: "قرار الهيئة العامة للاستثمار رقم 664 لسنة 2026",
     });
   }
 

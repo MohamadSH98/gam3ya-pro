@@ -23,6 +23,7 @@ export type PartnerRoleType =
 export type Gender = "male" | "female";
 export type AuthorityType = "sole" | "joint" | "limited";
 export type AssemblyStatus = "draft" | "validated" | "generated" | "archived";
+export type AssemblyType = "extraordinary" | "ordinary";
 
 export const COMPANY_TYPE_LABELS: Record<CompanyType, string> = {
   llc: "شركة ذات مسئولية محدودة (ش.ذ.م.م)",
@@ -113,8 +114,11 @@ export interface CompanyRecord {
   is_rep_office?: boolean;
   target_transformed_type?: "llc" | "jsc";
   register_number: string;
+  unified_register_num?: string | null;
+  entity_national_num?: string | null;
   register_office: string;
   register_date?: string | null;
+  register_expiry_date?: string | null;
   address: string;
   contract_date?: string | null;
   notarization_number?: string | null;
@@ -160,8 +164,9 @@ export interface AssemblyAmendments {
   dissolution_or_merger?: boolean;
   capital_modification?: boolean;
   legal_form_transformation?: boolean;
-  has_in_kind_shares?: boolean; // تقييم الحصص العينية (م 25 وتعديلات نوفمبر 2026)
+  has_in_kind_shares?: boolean; // تقييم الحصص العينية (م 25 وقرار 457 لسنة 2026)
   resolution_text?: string;
+  custom_clauses?: Record<string, { before?: string; after?: string }>;
   capital_increase?: {
     new_capital: number;
     new_share_count: number;
@@ -198,6 +203,9 @@ export interface VotingSummary {
 export interface AssemblyInput {
   company: CompanyRecord;
   firmFixedData: FirmFixedData;
+  assembly_type?: AssemblyType;
+  fiscal_year?: string;
+  user_confirmed?: boolean;
   assembly_date: string;
   assembly_time: string;
   assembly_location?: string;

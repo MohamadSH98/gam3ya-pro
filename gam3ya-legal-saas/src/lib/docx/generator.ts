@@ -263,6 +263,89 @@ export async function generateAssemblyDocumentsBundle(
   const files: GeneratedDocFile[] = [];
 
   // ===========================================================================
+  // مسار الجمعية العامة العادية (اعتماد القوائم المالية + قرار 270 لسنة 2023)
+  // ===========================================================================
+  if (input.assembly_type === "ordinary") {
+    const fiscalYearLabel = input.fiscal_year?.trim() || String(new Date().getFullYear() - 1);
+    const auditorName = amendments.new_auditor || company.current_auditor || firmFixedData.default_new_auditor;
+    const ordChecklist = getGafiChecklistItems({ ...amendments, assembly_type: "ordinary" });
+    const ordMinutesBody: (Paragraph | Table)[] = [
+      p(`إنه في يوم ${star(dayName)} الموافق ${star(formattedDate)}، الساعة ${star(input.assembly_time)}، انعقد اجتماع الجمعية العامة العادية لشركة ${star(baseName)} (${COMPANY_TYPE_LABELS[ctype]} خاضعة لأحكام ${lawText})، المقيدة بالسجل التجاري رقم ${star(company.register_number)} ${star(company.register_office)}، بمقر ${star(input.assembly_location ?? company.address)}.`),
+      p(`ترأس الاجتماع ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"}، وتولى أمانة السر ${star(firmFixedData.secretary)}، وكل من ${star(firmFixedData.teller1)} و${star(firmFixedData.teller2)} كفارزين للأصوات، وبحضور مراقب الحسابات الأستاذ/ ${star(auditorName)}.`),
+      p(waiverApplies
+        ? `انعقدت الجمعية بحضور 100% من رأس المال وتنازل الحاضرين عن مواعيد وإجراءات الدعوة.`
+        : `وبعد التحقق من توجيه الدعوات قبل الموعد بواحد وعشرين يوماً على الأقل طبقاً للمادة (203) من اللائحة التنفيذية بموجب الحافظة المؤرخة في ${star(formattedInviteDate)}، وحضور نسبة ${star(input.voting_summary.attending_shares_percentage)}% من رأس المال، أُعلن اكتمال النصاب القانوني.`),
+      p("قرارات الجمعية العامة العادية:", { bold: true }),
+      p(`• القرار الأول: التصديق على تقرير الإدارة عن نشاط الشركة والقوائم المالية وحساب الأرباح والخسائر عن السنة المالية المنتهية في ${star(fiscalYearLabel)}.`),
+      p(`• القرار الثاني: إبراء ذمة مديري/مجلس إدارة الشركة عن كافة أعمالهم خلال السنة المالية المنتهية في ${star(fiscalYearLabel)}.`),
+      p(`• القرار الثالث: الموافقة على توزيع أو ترحيل صافي نتائج الأعمال والأرباح وفقاً للقوائم المالية المعتمدة.`),
+      p(`• القرار الرابع: تجديد تعيين الأستاذ/ ${star(auditorName)} مراقباً لحسابات الشركة عن السنة المالية التالية وتحديد أتعابه.`),
+      p(`• التفويض: تفويض السادة/ ${star(firmFixedData.delegates)} مجتمعين أو منفردين في تقديم هذا المحضر لاعتماده لدى الهيئة العامة للاستثمار والمناطق الحرة.`),
+      p("إقرار طبقاً لقرار الرئيس التنفيذي للهيئة العامة للاستثمار والمناطق الحرة رقم 270 لسنة 2023:", { bold: true }),
+      p(`أقر أنا رئيس الاجتماع بصحة كافة البيانات والمستندات المرفقة بهذا المحضر وصحة توقيعات السادة الحضور وأعضاء الإدارة ومراقب الحسابات، وتوجيه الدعوات في المواعيد القانونية، وأتحمل المسئولية القانونية الكاملة حال ثبوت خلاف ذلك.`),
+      p("رئيس الاجتماع: .....................     أمين السر: .....................     فارزو الأصوات: .....................     مراقب الحسابات: ....................."),
+    ];
+
+    files.push({
+      docType: "ordinary_minutes",
+      fileName: `01_محضر_الجمعية_العامة_العادية_${suffix}.docx`,
+      buffer: await packDoc("محضر اجتماع الجمعية العامة العادية", headerLine, footerLine, ordMinutesBody),
+    });
+
+    files.push({
+      docType: "attendance_sheet",
+      fileName: `04_كشف_الحضور_${suffix}.docx`,
+      buffer: await packDoc("كشف حضور الجمعية العامة العادية", headerLine, footerLine, [
+        p(`تاريخ الانعقاد: ${star(formattedDate)}`),
+        buildRtlTable(["م", "الاسم", "الصفة", "الحصص/الأسهم", "التوقيع"], attendingPartners.map((pt, i) => [String(i + 1), star(pt.full_name), pt.is_manager ? "شريك ومدير" : "شريك/مساهم", legalShareCount(pt.shares, terminology.equityUnitSingular, blank), ""])),
+      ]),
+    });
+
+    if (!waiverApplies) {
+      const recipients = old_partners.filter((pt) => pt.id !== callingManager?.id);
+      files.push({
+        docType: "invitation_receipt",
+        fileName: `05_حافظة_استلام_الدعوات_${suffix}.docx`,
+        buffer: await packDoc("حافظة تسليم واستلام دعوات الجمعية العادية", headerLine, footerLine, [
+          p(`المرسل الداعي للاجتماع: ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"} — تاريخ التسليم (قبل 21 يوماً): ${star(formattedInviteDate)}`),
+          buildRtlTable(["م", "اسم الشريك المستلم", "تاريخ الاستلام", "التوقيع"], recipients.length > 0 ? recipients.map((pt, i) => [String(i + 1), star(pt.full_name), star(formattedInviteDate), ""]) : [["-", "لا يوجد شركاء آخرون غير المدير الداعي", "-", "-"]]),
+        ]),
+      });
+    }
+
+    files.push({
+      docType: "gafi_invitation",
+      fileName: `06_دعوة_هيئة_الاستثمار_${suffix}.docx`,
+      buffer: await packDoc("دعوة الهيئة العامة للاستثمار لجمعية عامة عادية", headerLine, footerLine, [
+        p("السيد الأستاذ/ رئيس قطاع خدمات الاستثمار بالهيئة العامة للاستثمار والمناطق الحرة", { bold: true }),
+        p(`نتشرف بدعوة سيادتكم لحضور اجتماع الجمعية العامة العادية لشركة ${star(baseName)} (س.ت ${star(company.register_number)}) يوم ${star(dayName)} الموافق ${star(formattedDate)} الساعة ${star(input.assembly_time)} بمقر ${star(input.assembly_location ?? company.address)}.`),
+        p(`مرفق جدول الأعمال المقرر وفق المادة 203 من اللائحة التنفيذية.`),
+        p(`مدير الشركة / رئيس المجلس: ${callingManager ? formatPartnerShortName(callingManager, blank) : "***"}`, { bold: true }),
+      ]),
+    });
+
+    files.push({
+      docType: "gafi_window_checklist_printable",
+      fileName: "07_قائمة_مستندات_الشباك_GAFI.docx",
+      buffer: await packDoc("قائمة مستندات الشباك للجمعية العادية - GAFI", headerLine, footerLine, [
+        p("قائمة مراجعة قابلة للطباعة للجمعية العامة العادية (رسم الاعتماد 405 جم/نسخة وفق دليل أغسطس 2026)."),
+        buildRtlTable(
+          ["م", "المستند / الإجراء المطلوب", "تم التجهيز"],
+          ordChecklist.map((item, index) => [String(index + 1), item.label, "☐"]),
+        ),
+      ]),
+    });
+
+    const zip = new JSZip();
+    for (const file of files) {
+      zip.file(file.fileName, file.buffer);
+    }
+    const zipBuffer = Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+    const zipFileName = `جمعية_عادية_${ctype}_${suffix}_${input.assembly_date || "draft"}.zip`;
+    return { files, zipBuffer, zipFileName };
+  }
+
+  // ===========================================================================
   // النموذج 1: الشركة ذات المسئولية المحدودة (ش.ذ.م.م) — 12 مستنداً
   // ===========================================================================
   if (ctype === "llc") {
@@ -328,6 +411,12 @@ export async function generateAssemblyDocumentsBundle(
       amendBody.push(p(`المادة (${art.management_appointment}): ${mgmtGrammar.appointmentClause}`), p(`المادة (${art.management_powers}): ${mgmtGrammar.powersClause}`));
     }
     if (amendments.modify_auditor) amendBody.push(p(`المادة (${art.auditor}): مراقب الحسابات ${star(amendments.new_auditor || firmFixedData.default_new_auditor)}.`));
+    if (amendments.custom_clauses && Object.keys(amendments.custom_clauses).length > 0) {
+      for (const [artKey, val] of Object.entries(amendments.custom_clauses)) {
+        if (val.before?.trim()) amendBody.push(p(`المادة (${artKey}) قبل التعديل (صياغة مخصصة): ${val.before.trim()}`));
+        if (val.after?.trim()) amendBody.push(p(`المادة (${artKey}) بعد التعديل (صياغة مخصصة): ${val.after.trim()}`, { bold: true }));
+      }
+    }
     files.push({ docType: "amendment_contract", fileName: `02_عقد_التعديل_${suffix}.docx`, buffer: await packDoc(`عقد تعديل ${terminology.charterTerm} (ش.ذ.م.م)`, headerLine, footerLine, amendBody) });
 
     if (amendments.modify_shares && transfers.length > 0) {
@@ -705,7 +794,7 @@ export async function generateAssemblyDocumentsBundle(
     });
   }
 
-  const gafiChecklistItems = getGafiChecklistItems(amendments);
+  const gafiChecklistItems = getGafiChecklistItems({ ...amendments, assembly_type: input.assembly_type });
   files.push({
     docType: "gafi_checklist",
     fileName: `13_قائمة_مستندات_الشباك_GAFI_${suffix}.docx`,

@@ -68,6 +68,17 @@ export default function LoginPage() {
           </Link>
         </div>
 
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center space-y-1.5">
+          <p className="text-[11px] font-bold text-slate-700">قاعدة المعرفة القانونية (متاحة مجاناً بدون تسجيل)</p>
+          <div className="flex flex-wrap justify-center gap-2 text-[11px]">
+            <Link href="/knowledge/incorporation" className="text-amber-700 font-bold hover:underline">دليل التأسيس</Link>
+            <span className="text-slate-300">•</span>
+            <Link href="/knowledge/assemblies" className="text-amber-700 font-bold hover:underline">دليل الجمعيات</Link>
+            <span className="text-slate-300">•</span>
+            <Link href="/knowledge/activities" className="text-amber-700 font-bold hover:underline">الأنشطة والغرف</Link>
+          </div>
+        </div>
+
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
           <span>سرية بيانات مكتبك ومستنداتك أولوية</span>

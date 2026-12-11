@@ -14,9 +14,12 @@ const LoginSchema = z.object({
 const RegisterSchema = z.object({
   firm_name: z.string().min(3, "يرجى إدخال اسم المكتب القانوني"),
   owner_name: z.string().min(3, "يرجى إدخال اسم المحامي المسؤول"),
-  phone: z.string().optional(),
+  phone: z.string().min(8, "رقم الموبايل مطلوب (8 أرقام على الأقل)"),
+  governorate: z.string().min(2, "اختيار المحافظة مطلوب"),
+  office_address: z.string().optional(),
   email: z.string().email("يرجى إدخال بريد إلكتروني صحيح"),
   password: z.string().min(10, "كلمة المرور يجب ألا تقل عن 10 أحرف لحماية بيانات المكتب"),
+  confirm_password: z.string().optional(),
 });
 
 export async function loginAction(_prev: { error?: string } | null, formData: FormData) {
@@ -55,12 +58,18 @@ export async function registerFirmAction(_prev: { error?: string } | null, formD
   const parsed = RegisterSchema.safeParse({
     firm_name: formData.get("firm_name"),
     owner_name: formData.get("owner_name"),
-    phone: formData.get("phone") || undefined,
+    phone: formData.get("phone"),
+    governorate: formData.get("governorate"),
+    office_address: formData.get("office_address") || undefined,
     email: formData.get("email"),
     password: formData.get("password"),
+    confirm_password: formData.get("confirm_password") || undefined,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message || "يرجى استيفاء البيانات المطلوبة" };
+  }
+  if (parsed.data.confirm_password !== undefined && parsed.data.confirm_password !== parsed.data.password) {
+    return { error: "كلمة المرور وتأكيد كلمة المرور غير متطابقين." };
   }
 
   const supabase = await createClient();
@@ -73,7 +82,7 @@ export async function registerFirmAction(_prev: { error?: string } | null, formD
     return { error: signUpErr.message };
   }
 
-  const { error: rpcErr } = await supabase.rpc("register_new_firm", {
+  const { data: newFirmId, error: rpcErr } = await supabase.rpc("register_new_firm", {
     p_firm_name: parsed.data.firm_name,
     p_owner_name: parsed.data.owner_name,
     p_phone: parsed.data.phone ?? null,
@@ -81,6 +90,16 @@ export async function registerFirmAction(_prev: { error?: string } | null, formD
 
   if (rpcErr) {
     return { error: "تم إنشاء الحساب ولكن تعذر ربط المكتب. تأكد من تعطيل تأكيد البريد أو تأكيد بريدك ثم سجل الدخول." };
+  }
+
+  if (newFirmId) {
+    await supabase
+      .from("firms")
+      .update({
+        governorate: parsed.data.governorate,
+        address: parsed.data.office_address || null,
+      })
+      .eq("id", newFirmId);
   }
 
   redirect("/");

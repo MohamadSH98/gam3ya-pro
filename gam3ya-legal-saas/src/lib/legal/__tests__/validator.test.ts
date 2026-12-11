@@ -233,4 +233,34 @@ describe("Egyptian Corporate Legal Engine (All 7 Legal Forms + Nov 2026 Amendmen
     expect(verifyPaymobHmac(obj, validHmac)).toBe(true);
     expect(verifyPaymobHmac({ ...obj, amount_cents: 100 }, validHmac)).toBe(false);
   });
+
+  it("enforces 21-day notice for Ordinary General Assemblies unless 100% waived", () => {
+    const input = makeBaseInput();
+    input.assembly_type = "ordinary";
+    input.assembly_date = "2026-11-10";
+    input.invitation_date = "2026-11-01";
+    input.attending_partners = [input.old_partners[0]];
+    input.voting_summary.attending_shares_percentage = 50;
+    const report = validateAssemblyCompliance(input);
+    expect(report.issues.some((i) => i.code === "ORDINARY_NOTICE_PERIOD_UNDER_21")).toBe(true);
+  });
+
+  it("flags mandatory Share Ledger (Dec 8, 2026), Decree 664/2026, Decree 457/2026, Decree 2928/2022 OPC limit, and GAFI ICT wording", () => {
+    const input = makeBaseInput();
+    input.amendments.has_in_kind_shares = true;
+    input.company.purpose_text = "أعمال تصميم وإنتاج البرامج والتطبيقات";
+    const llcReport = validateAssemblyCompliance(input);
+    expect(llcReport.issues.some((i) => i.code === "MANDATORY_SHARE_LEDGER_DEC_2026")).toBe(true);
+    expect(llcReport.issues.some((i) => i.code === "DECREE_664_2026_MANAGER_ACCEPTANCE")).toBe(true);
+    expect(llcReport.issues.some((i) => i.code === "IN_KIND_VALUATION_DECREE_457_567_2026")).toBe(true);
+    expect(llcReport.detectedChambers).toContain("غرفة صناعة تكنولوجيا المعلومات والاتصالات");
+
+    const opcInput = makeBaseInput();
+    opcInput.company.company_type = "opc";
+    opcInput.company.capital = 500;
+    const opcReport = validateAssemblyCompliance(opcInput);
+    const opcCapIssue = opcReport.issues.find((i) => i.code === "OPC_MIN_CAPITAL_VIOLATION");
+    expect(opcCapIssue).toBeDefined();
+    expect(opcCapIssue?.legal_reference).toContain("2928");
+  });
 });

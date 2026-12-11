@@ -16,6 +16,9 @@ import type { AssemblyInput, CompanyRecord, FirmFixedData, PartnerRecord } from 
 
 const GenerateAssemblySchema = z.object({
   company_id: z.string().uuid(),
+  assembly_type: z.enum(["extraordinary", "ordinary"]).default("extraordinary"),
+  fiscal_year: z.string().max(20).optional(),
+  user_confirmed: z.boolean().default(false),
   assembly_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   assembly_time: z.string().min(2).default("11:00 صباحاً"),
   assembly_location: z.string().max(500).optional(),
@@ -53,6 +56,10 @@ const GenerateAssemblySchema = z.object({
     dissolution_or_merger: z.boolean().optional(),
     legal_form_transformation: z.boolean().optional(),
     has_in_kind_shares: z.boolean().optional(),
+    custom_clauses: z.record(z.object({
+      before: z.string().optional(),
+      after: z.string().optional(),
+    })).optional(),
   }),
   new_partners: z.array(z.any()).optional(),
   custom_transfers: z.array(z.object({
@@ -158,6 +165,10 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
     return { error: parsed.error.issues[0]?.message || "بيانات الجمعية غير صالحة." };
   }
 
+  if (!parsed.data.user_confirmed) {
+    return { error: "يجب الإقرار بمراجعة البيانات والصياغات القانونية وتحمل مسئوليتها قبل توليد المستندات." };
+  }
+
   const quota = await checkFirmAssemblyQuota(auth.supabase, auth.profile.firm_id);
   if (!quota.allowed) {
     return { error: quota.reason || "تجاوزت حد الباقة الشهرية." };
@@ -236,6 +247,9 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
   const assemblyInput: AssemblyInput = {
     company,
     firmFixedData,
+    assembly_type: d.assembly_type,
+    fiscal_year: d.fiscal_year,
+    user_confirmed: d.user_confirmed,
     assembly_date: d.assembly_date,
     assembly_time: d.assembly_time,
     assembly_location: d.assembly_location,
@@ -277,6 +291,8 @@ export async function generateAssemblyAction(rawInput: z.infer<typeof GenerateAs
       company_id: company.id,
       firm_id: auth.profile.firm_id,
       created_by: auth.user.id,
+      assembly_type: d.assembly_type,
+      user_confirmed: d.user_confirmed,
       assembly_date: d.assembly_date,
       assembly_time: d.assembly_time,
       assembly_location: d.assembly_location || null,

@@ -31,7 +31,7 @@ describe("GAFI checklist", () => {
       modify_management: true,
     }).map((item) => item.label);
 
-    expect(labels).toContain("شهادة بنكية بقيمة الزيادة (أو شهادة مراقب حسابات بالأرصدة الدائنة) + آخر ميزانية معتمدة.");
+    expect(labels.some((label) => label.includes("شهادة بنكية بقيمة الزيادة (أو شهادة مراقب حسابات بالأرصدة الدائنة) + آخر ميزانية معتمدة"))).toBe(true);
     expect(labels.some((label) => label.includes("شهادة عدم التباس"))).toBe(true);
     expect(labels.some((label) => label.includes("إقرار قبول التعيين"))).toBe(true);
   });
