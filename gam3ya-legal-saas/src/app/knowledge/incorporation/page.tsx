@@ -28,7 +28,7 @@ export default function IncorporationKnowledgePage() {
       <PublicKnowledgeNav />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="bg-gradient-to-l from-slate-950 to-slate-900 text-white rounded-3xl p-8 shadow-xl border border-slate-800">
+        <div className="bg-gradient-to-l from-slate-900 to-blue-950 text-white rounded-3xl p-8 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-2 max-w-3xl">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">
@@ -42,7 +42,7 @@ export default function IncorporationKnowledgePage() {
             </div>
             <Link
               href="/incorporations/new"
-              className="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl text-sm inline-flex items-center gap-2"
+              className="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-sm inline-flex items-center gap-2"
             >
               <span>ابدأ معالج التأسيس الآلي</span>
               <ArrowLeft className="w-4 h-4" />
@@ -52,7 +52,7 @@ export default function IncorporationKnowledgePage() {
 
         <section className="space-y-4">
           <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-amber-600" />
+            <Building2 className="w-5 h-5 text-blue-700" />
             <span>1. اختر الشكل القانوني للشركة</span>
           </h2>
           <div className="flex flex-wrap gap-2">
@@ -63,8 +63,8 @@ export default function IncorporationKnowledgePage() {
                 onClick={() => setSelectedId(ct.id)}
                 className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all border ${
                   selectedId === ct.id
-                    ? "bg-slate-900 text-white border-slate-900 shadow-md"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-amber-500"
+                    ? "bg-blue-700 text-white border-blue-700 shadow-md"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-blue-400"
                 }`}
               >
                 {ct.name}
@@ -76,7 +76,7 @@ export default function IncorporationKnowledgePage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-2xl font-extrabold text-slate-900">{selected.name}</h3>
-                <p className="text-sm text-amber-700 font-bold mt-1">{selected.laws}</p>
+                <p className="text-sm text-blue-700 font-semibold mt-1">{selected.laws}</p>
               </div>
               <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
                 {selected.contentStatus}
@@ -105,7 +105,7 @@ export default function IncorporationKnowledgePage() {
             <div className="grid md:grid-cols-2 gap-6">
               <div className="rounded-xl border border-slate-200 p-5">
                 <h4 className="font-bold text-slate-900 mb-3 flex items-center gap-2">
-                  <FileCheck2 className="w-4 h-4 text-amber-600" />
+                  <FileCheck2 className="w-4 h-4 text-blue-600" />
                   <span>المستندات الثابتة المطلوبة</span>
                 </h4>
                 <ul className="space-y-2 text-sm text-slate-700">
@@ -219,9 +219,9 @@ export default function IncorporationKnowledgePage() {
           </div>
         </section>
 
-        <section className="bg-white rounded-2xl border-2 border-amber-200 p-6 sm:p-8 shadow-sm space-y-6">
+        <section className="bg-white rounded-2xl border-2 border-indigo-200 p-6 sm:p-8 shadow-sm space-y-6">
           <div className="space-y-2">
-            <span className="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+            <span className="inline-block px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
               {IN_KIND_SHARES_GUIDE.effectiveDate}
             </span>
             <h2 className="text-xl font-extrabold text-slate-900">{IN_KIND_SHARES_GUIDE.title}</h2>
@@ -260,8 +260,8 @@ export default function IncorporationKnowledgePage() {
             </table>
           </div>
 
-          <div className="bg-slate-950 text-white rounded-xl p-4 space-y-1.5 text-xs">
-            <p className="font-bold text-amber-400">مواعيد توفيق الأوضاع بقرار 457 لسنة 2026:</p>
+          <div className="bg-slate-900 text-white rounded-xl p-4 space-y-1.5 text-xs">
+            <p className="font-bold text-amber-300">مواعيد توفيق الأوضاع بقرار 457 لسنة 2026:</p>
             {IN_KIND_SHARES_GUIDE.deadlines.map((d, i) => (
               <p key={i}>• {d}</p>
             ))}

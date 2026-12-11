@@ -52,5 +52,5 @@ export async function createWorkspaceAction(
     return { error: provisionError };
   }
 
-  redirect("/");
+  redirect("/dashboard");
 }

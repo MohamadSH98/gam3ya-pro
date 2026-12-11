@@ -10,7 +10,7 @@ const TxIdSchema = z.string().uuid();
 export async function approveDirectPaymentAction(formData: FormData) {
   const auth = await getAuthenticatedContext();
   if (!auth) redirect("/login");
-  if (!auth.isAdmin) redirect("/");
+  if (!auth.isAdmin) redirect("/dashboard");
 
   const parsed = TxIdSchema.safeParse(formData.get("tx_id"));
   if (!parsed.success) return;
@@ -28,7 +28,7 @@ export async function approveDirectPaymentAction(formData: FormData) {
 export async function rejectDirectPaymentAction(formData: FormData) {
   const auth = await getAuthenticatedContext();
   if (!auth) redirect("/login");
-  if (!auth.isAdmin) redirect("/");
+  if (!auth.isAdmin) redirect("/dashboard");
 
   const parsed = TxIdSchema.safeParse(formData.get("tx_id"));
   if (!parsed.success) return;

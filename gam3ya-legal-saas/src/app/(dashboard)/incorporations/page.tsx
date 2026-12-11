@@ -18,7 +18,7 @@ export default async function IncorporationsPage() {
       {error && !migrationMissing && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">تعذر تحميل ملفات التأسيس. يرجى المحاولة مرة أخرى أو مراجعة مسؤول النظام.</div>}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-extrabold text-slate-900">ملفات التأسيس</h1><p className="mt-1 text-xs text-slate-500">مسودات التأسيس المحفوظة وحزم الملفات المرتبطة بكل كيان.</p></div>
-        <Link href="/incorporations/new" className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400"><Plus className="h-4 w-4" />تأسيس جديد</Link>
+        <Link href="/incorporations/new" className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm"><Plus className="h-4 w-4" />تأسيس جديد</Link>
       </header>
       {!migrationMissing && !error && <IncorporationList records={(data || []) as IncorporationListRecord[]} />}
     </div>

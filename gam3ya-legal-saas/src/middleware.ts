@@ -19,7 +19,7 @@ function isSupabaseConfigured(): boolean {
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+  const isPublic = pathname === "/" || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 
   if (!isSupabaseConfigured()) {
     if (pathname.startsWith("/demo") || pathname.startsWith("/api/demo")) {
@@ -81,7 +81,7 @@ export async function middleware(request: NextRequest) {
 
   if (hasValidProfile) {
     const dashUrl = request.nextUrl.clone();
-    dashUrl.pathname = "/";
+    dashUrl.pathname = "/dashboard";
     return NextResponse.redirect(dashUrl);
   }
 

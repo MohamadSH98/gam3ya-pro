@@ -8,7 +8,7 @@ import { ENABLE_BILLING_UI } from "@/lib/config/features";
 export default async function BillingPage() {
   const auth = await getAuthenticatedContext();
   if (!auth) return null;
-  if (!ENABLE_BILLING_UI && !auth.isAdmin) redirect("/");
+  if (!ENABLE_BILLING_UI && !auth.isAdmin) redirect("/dashboard");
 
   const [plansRes, txRes, quota] = await Promise.all([
     auth.supabase.from("subscription_plans").select("*").order("price_egp_monthly", { ascending: true }),

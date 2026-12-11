@@ -5,7 +5,7 @@ import { approveDirectPaymentAction, rejectDirectPaymentAction } from "./actions
 export default async function AdminPaymentsPage() {
   const auth = await getAuthenticatedContext();
   if (!auth) redirect("/login");
-  if (!auth.isAdmin) redirect("/");
+  if (!auth.isAdmin) redirect("/dashboard");
 
   const { data: pendingTxs } = await auth.supabase
     .from("payment_transactions")

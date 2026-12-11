@@ -72,7 +72,7 @@ export default async function AssembliesPage() {
           <h1 className="text-xl font-extrabold text-slate-900">الجمعيات والمستندات المشفرة</h1>
           <p className="text-xs text-slate-500">كافة الحزم والملفات محفوظة ومشفرة بالكامل لحماية سرية مكتبك</p>
         </div>
-        <Link href="/assemblies/new" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+        <Link href="/assemblies/new" className="px-4 py-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
           <Plus className="w-4 h-4" />
           <span>إنشاء ملف / جمعية جديدة</span>
         </Link>

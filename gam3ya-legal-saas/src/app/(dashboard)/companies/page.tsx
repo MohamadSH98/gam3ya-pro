@@ -108,7 +108,7 @@ export default async function CompaniesPage() {
           <h1 className="text-xl font-extrabold text-slate-900">الشركات المسجلة</h1>
           <p className="text-xs text-slate-500">بيانات شركات ومستندات مكتبك محفوظة ومعزولة بسرية تامة</p>
         </div>
-        <Link href="/companies/new" className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+        <Link href="/companies/new" className="px-4 py-2 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-sm">
           <Plus className="w-4 h-4" />
           <span>إضافة شركة جديدة</span>
         </Link>

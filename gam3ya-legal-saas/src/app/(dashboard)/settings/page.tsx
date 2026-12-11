@@ -23,8 +23,8 @@ export default async function SettingsPage() {
         <p className="text-xs text-slate-500">تُدرج هذه الثوابت تلقائياً في المحاضر والتفويضات ونماذج الاستعلام الأمني (التعديل لصاحب المكتب فقط)</p>
       </div>
 
-      <div role="note" className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
-        <span className="mt-0.5 text-amber-700">✦</span>
+      <div role="note" className="flex gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950">
+        <span className="mt-0.5 text-blue-700">✦</span>
         <p>يُستخدم اسم المكتب وأسماء المحامين تلقائياً داخل تفويض استلام المحضر وإقرار صحة البيانات في كل جمعية. راجع البيانات قبل حفظها لضمان ظهورها بصورة صحيحة في المستندات.</p>
       </div>
 
@@ -73,7 +73,7 @@ export default async function SettingsPage() {
         <button
           type="submit"
           disabled={auth.profile.role !== "owner"}
-          className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm disabled:opacity-50"
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-bold text-sm shadow-sm disabled:opacity-50"
         >
           حفظ ثوابت المكتب
         </button>

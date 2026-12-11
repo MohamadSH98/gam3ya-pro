@@ -7,7 +7,7 @@ export default function ServicesComingSoonPage() {
       <PublicKnowledgeNav />
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-        <div className="bg-slate-950 text-white rounded-3xl p-8 shadow-xl border border-slate-800 space-y-3">
+        <div className="bg-slate-900 text-white rounded-3xl p-8 shadow-xl space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
             المرحلة الثانية — قريباً
@@ -22,8 +22,8 @@ export default function ServicesComingSoonPage() {
           <div className="bg-white rounded-2xl border border-slate-200 p-7 shadow-sm flex flex-col justify-between space-y-6">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center">
-                  <CalendarClock className="w-6 h-6 text-amber-700" />
+                <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center">
+                  <CalendarClock className="w-6 h-6 text-blue-700" />
                 </div>
                 <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                   قريباً
@@ -47,8 +47,8 @@ export default function ServicesComingSoonPage() {
           <div className="bg-white rounded-2xl border border-slate-200 p-7 shadow-sm flex flex-col justify-between space-y-6">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center">
-                  <Briefcase className="w-6 h-6 text-slate-800" />
+                <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center">
+                  <Briefcase className="w-6 h-6 text-indigo-700" />
                 </div>
                 <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                   قريباً

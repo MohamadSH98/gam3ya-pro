@@ -44,7 +44,7 @@ export async function loginAction(_prev: { error?: string } | null, formData: Fo
     return { error: "البريد الإلكتروني أو كلمة المرور غير صحيحة." };
   }
 
-  redirect("/");
+  redirect("/dashboard");
 }
 
 export async function registerFirmAction(_prev: { error?: string } | null, formData: FormData) {
@@ -102,7 +102,7 @@ export async function registerFirmAction(_prev: { error?: string } | null, formD
       .eq("id", newFirmId);
   }
 
-  redirect("/");
+  redirect("/dashboard");
 }
 
 export async function logoutAction() {

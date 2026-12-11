@@ -43,8 +43,8 @@ export default function ActivitiesKnowledgePage() {
       <PublicKnowledgeNav />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="bg-gradient-to-l from-slate-950 to-slate-900 text-white rounded-3xl p-8 shadow-xl border border-slate-800 space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">
+        <div className="bg-gradient-to-l from-slate-900 to-emerald-950 text-white rounded-3xl p-8 shadow-xl space-y-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 text-xs font-bold">
             <Factory className="w-3.5 h-3.5" />
             الأنشطة التأسيسية (إصدار أكتوبر 2025) والغرف الصناعية والتجارية (19 غرفة)
           </span>
@@ -62,7 +62,7 @@ export default function ActivitiesKnowledgePage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ابحث باسم النشاط أو الغرفة (مثال: برمجيات، أدوية، مواد غذائية، تطوير عقاري)..."
-              className="w-full pr-12 pl-4 py-3 border border-slate-300 rounded-xl text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full pr-12 pl-4 py-3 border border-slate-300 rounded-xl text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -90,11 +90,11 @@ export default function ActivitiesKnowledgePage() {
             return (
               <div
                 key={act.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4 hover:border-amber-400 transition-all"
+                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4 hover:border-blue-300 transition-all"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">
                       {act.sector} — {act.subSector}
                     </span>
                     {act.requiresApproval ? (
@@ -118,7 +118,7 @@ export default function ActivitiesKnowledgePage() {
                   <button
                     type="button"
                     onClick={() => openEntityById(entity.id)}
-                    className="w-full text-right px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold flex items-center justify-between transition-all border border-amber-200"
+                    className="w-full text-right px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-between transition-all"
                   >
                     <span className="flex items-center gap-1.5">
                       <Building className="w-4 h-4 shrink-0" />
@@ -142,7 +142,7 @@ export default function ActivitiesKnowledgePage() {
                 key={ent.id}
                 type="button"
                 onClick={() => setSelectedEntity(ent)}
-                className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-400 text-xs font-bold text-slate-800 transition-all"
+                className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-xs font-bold text-slate-800 transition-all"
               >
                 {ent.name}
               </button>
@@ -156,7 +156,7 @@ export default function ActivitiesKnowledgePage() {
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <span className="text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full">
+                <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
                   {selectedEntity.category} — {selectedEntity.parentOrg}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-900 mt-2">{selectedEntity.name}</h3>

@@ -16,9 +16,9 @@ export default function AssembliesKnowledgePage() {
       <PublicKnowledgeNav />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="bg-gradient-to-l from-slate-950 to-slate-900 text-white rounded-3xl p-8 shadow-xl border border-slate-800 flex flex-wrap items-center justify-between gap-6">
+        <div className="bg-gradient-to-l from-slate-900 to-indigo-950 text-white rounded-3xl p-8 shadow-xl flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/20 text-blue-200 text-xs font-bold">
               <Scale className="w-3.5 h-3.5" />
               دليل الجمعيات العامة وتعديلات العقود (قانون 159 وقانون 72)
             </span>
@@ -45,7 +45,7 @@ export default function AssembliesKnowledgePage() {
               </span>
             </div>
 
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-950">
+            <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 text-sm text-blue-950">
               <span className="font-bold block mb-1">مدة الدعوة القانونية:</span>
               {ASSEMBLIES_COMPARISON.ordinary.noticePeriod}
             </div>
@@ -67,7 +67,7 @@ export default function AssembliesKnowledgePage() {
               <ul className="space-y-2 text-xs text-slate-700">
                 {ASSEMBLIES_COMPARISON.ordinary.mandatoryDocs.map((doc, i) => (
                   <li key={i} className="flex items-start gap-2">
-                    <FileText className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <FileText className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     <span>{doc}</span>
                   </li>
                 ))}
@@ -78,18 +78,18 @@ export default function AssembliesKnowledgePage() {
           <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-sm space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="text-xl font-extrabold text-slate-900">{ASSEMBLIES_COMPARISON.extraordinary.title}</h2>
-              <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-bold">
+              <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
                 محضر + عقد تعديل: 405 جم لكل منهما
               </span>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-900 text-white text-sm space-y-2">
+            <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-100 text-sm text-indigo-950 space-y-2">
               <div>
-                <span className="font-bold text-amber-400">النصاب والأغلبية المطلوبة: </span>
+                <span className="font-bold">النصاب والأغلبية المطلوبة: </span>
                 {ASSEMBLIES_COMPARISON.extraordinary.quorum}
               </div>
-              <div className="text-xs text-slate-300">
-                <span className="font-bold text-amber-300">مدة الدعوة: </span>
+              <div className="text-xs text-indigo-800">
+                <span className="font-bold">مدة الدعوة: </span>
                 {ASSEMBLIES_COMPARISON.extraordinary.noticePeriod}
               </div>
             </div>
@@ -99,7 +99,7 @@ export default function AssembliesKnowledgePage() {
               <ul className="space-y-2 text-sm text-slate-700">
                 {ASSEMBLIES_COMPARISON.extraordinary.agenda.map((item, i) => (
                   <li key={i} className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -118,7 +118,7 @@ export default function AssembliesKnowledgePage() {
           <div className="grid md:grid-cols-2 gap-4">
             {ASSEMBLIES_COMPARISON.extraordinary.conditionalChecklist.map((row, idx) => (
               <div key={idx} className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <AlertCircle className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold text-slate-900 text-sm">{row.case}</p>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">{row.doc}</p>
@@ -130,7 +130,7 @@ export default function AssembliesKnowledgePage() {
 
         <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
           <div className="flex items-center gap-2">
-            <GitBranch className="w-5 h-5 text-amber-600" />
+            <GitBranch className="w-5 h-5 text-blue-700" />
             <h2 className="text-xl font-extrabold text-slate-900">خطوات اعتماد الجمعية غير العادية بالهيئة (GAFI Flow)</h2>
           </div>
 
@@ -138,7 +138,7 @@ export default function AssembliesKnowledgePage() {
             {GAFI_FLOW_STEPS.map((s) => (
               <div key={s.step} className="rounded-2xl border border-slate-200 p-5 bg-slate-50/70 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="w-8 h-8 rounded-lg bg-slate-900 text-amber-400 font-extrabold text-sm flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-lg bg-blue-700 text-white font-extrabold text-sm flex items-center justify-center">
                     {s.step}
                   </span>
                   <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600">

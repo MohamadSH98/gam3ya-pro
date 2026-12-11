@@ -24,7 +24,7 @@ export function OnboardingChecklist({
     <details open={!allComplete} className="group rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-          <ListChecks className="h-5 w-5 text-amber-600" />
+          <ListChecks className="h-5 w-5 text-blue-700" />
           {allComplete ? "بدأتم العمل — خطوات البداية مكتملة" : "خطوات البداية الموصى بها"}
         </span>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-600">
@@ -36,7 +36,7 @@ export function OnboardingChecklist({
           <Link
             key={step.href}
             href={step.href}
-            className={`flex min-h-16 items-start gap-2 rounded-xl border p-3 text-xs font-bold leading-5 transition hover:border-amber-300 ${
+            className={`flex min-h-16 items-start gap-2 rounded-xl border p-3 text-xs font-bold leading-5 transition hover:border-blue-300 ${
               completed[index] ? "border-emerald-100 bg-emerald-50/60 text-emerald-900" : "border-slate-200 bg-slate-50 text-slate-700"
             }`}
           >
