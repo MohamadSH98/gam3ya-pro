@@ -24,6 +24,12 @@ function modelsResponse(names: string[]): Response {
 
 describe("Gemini OCR model discovery and fallback", () => {
   beforeEach(() => {
+    vi.stubEnv("MISTRAL_API_KEY", "");
+    vi.stubEnv("MISTRAL_OCR_MODEL", "");
+    vi.stubEnv("MISTRAL_TEXT_MODEL", "");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("GROQ_VISION_MODEL", "");
+    vi.stubEnv("GROQ_TEXT_MODEL", "");
     vi.stubEnv("GEMINI_API_KEY", "test-api-key");
     vi.stubEnv("GEMINI_API_KEYS", "");
     vi.stubEnv("GEMINI_API_KEY_BACKUP", "");
@@ -453,5 +459,102 @@ describe("Gemini OCR model discovery and fallback", () => {
 
     expect(calls).toBe(2);
     expect(result.data.name_ar).toBe("شركة ايمرلد");
+  });
+
+  it("uses Mistral OCR as primary provider for PDFs when MISTRAL_API_KEY is configured", async () => {
+    vi.stubEnv("MISTRAL_API_KEY", "mistral-test-key");
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer mistral-test-key");
+      if (url === "https://api.mistral.ai/v1/ocr") {
+        const body = JSON.parse(String(init?.body)) as { model: string; document: { type: string; document_url: string } };
+        expect(body.model).toBe("mistral-ocr-latest");
+        expect(body.document.type).toBe("document_url");
+        expect(body.document.document_url.startsWith("data:application/pdf;base64,")).toBe(true);
+        return new Response(
+          JSON.stringify({ pages: [{ markdown: "# السجل التجاري\nاسم الشركة: شركة ايمرلد\nرقم القيد: 554433" }] }),
+          { status: 200 }
+        );
+      }
+      expect(url).toBe("https://api.mistral.ai/v1/chat/completions");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ name_ar: "شركة ايمرلد", register_number: "554433" }) } }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf-bytes"), mimeType: "application/pdf" });
+
+    expect(result.modeUsed).toBe("mistral-ocr");
+    expect(result.modelUsed).toBe("mistral-ocr-latest + mistral-small-latest");
+    expect(result.data.name_ar).toBe("شركة ايمرلد");
+    expect(result.data.register_number).toBe("554433");
+  });
+
+  it("falls back to Gemini when Mistral OCR fails and GEMINI_API_KEY is also configured", async () => {
+    vi.stubEnv("MISTRAL_API_KEY", "mistral-test-key");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("https://api.mistral.ai/")) {
+        return geminiResponse(429);
+      }
+      if (url.includes("/models?")) return modelsResponse(["gemini-2.5-flash"]);
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة احتياطية"}' }] } }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf-bytes"), mimeType: "application/pdf" });
+
+    expect(result.modeUsed).toBe("gemini-cloud");
+    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(result.data.name_ar).toBe("شركة احتياطية");
+  });
+
+  it("uses Groq Vision for images when GROQ_API_KEY is configured", async () => {
+    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      expect(String(input)).toBe("https://api.groq.com/openai/v1/chat/completions");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer groq-test-key");
+      const body = JSON.parse(String(init?.body)) as { model: string };
+      expect(body.model).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ name_ar: "شركة جروك", capital: "100,000" }) } }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("img"), mimeType: "image/png" });
+
+    expect(result.modeUsed).toBe("groq-ocr");
+    expect(result.data.name_ar).toBe("شركة جروك");
+    expect(result.data.capital).toBe(100000);
+  });
+
+  it("keeps gemini-2.5-flash inside the 3-model cap even when multiple 3.x flash models are listed", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/models?")) {
+        return modelsResponse([
+          "gemini-3.8-flash",
+          "gemini-3.7-flash",
+          "gemini-3.6-flash",
+          "gemini-2.5-flash",
+        ]);
+      }
+      if (url.endsWith("/gemini-3.8-flash:generateContent")) return geminiResponse(503);
+      return geminiResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"name_ar":"شركة سريعة"}' }] } }],
+      });
+    });
+
+    const result = await extractCompanyWithLocalAI({ buffer: Buffer.from("pdf"), mimeType: "application/pdf" });
+
+    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(result.data.name_ar).toBe("شركة سريعة");
   });
 });

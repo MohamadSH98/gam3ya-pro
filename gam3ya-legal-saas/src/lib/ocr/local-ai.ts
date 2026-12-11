@@ -134,6 +134,13 @@ const GEMINI_MODEL_TIMEOUT_MS = 22_000;
 const GEMINI_TOTAL_TIMEOUT_MS = 55_000;
 const MAX_DISTINCT_GEMINI_MODELS = 3;
 const OPENROUTER_TIMEOUT_MS = 12_000;
+const MISTRAL_OCR_TIMEOUT_MS = 25_000;
+const MISTRAL_TEXT_TIMEOUT_MS = 20_000;
+const GROQ_TIMEOUT_MS = 25_000;
+const DEFAULT_MISTRAL_OCR_MODEL = "mistral-ocr-latest";
+const DEFAULT_MISTRAL_TEXT_MODEL = "mistral-small-latest";
+const DEFAULT_GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const DEFAULT_GROQ_TEXT_MODEL = "llama-3.3-70b-versatile";
 
 function modelTier(name: string): number | undefined {
   if (/(?:^|-)flash(?:-|$)/i.test(name)) return 0;
@@ -171,7 +178,7 @@ function prioritizeStrongModels(models: GeminiModel[]): string[] {
     return [{ modelId, tier }];
   });
 
-  return [...new Map(
+  const ordered = [...new Map(
     eligible
       .sort((a, b) =>
         a.tier - b.tier ||
@@ -180,10 +187,19 @@ function prioritizeStrongModels(models: GeminiModel[]): string[] {
       )
       .map(({ modelId }) => [modelId.toLowerCase(), modelId])
   ).values()];
+
+  // Ensure the proven fast gemini-2.5-flash is tried within the top 2 slots instead of
+  // being pushed out by multiple slower 3.x flash iterations under MAX_DISTINCT_GEMINI_MODELS.
+  const flash25Index = ordered.findIndex((id) => id.toLowerCase() === "gemini-2.5-flash");
+  if (flash25Index > 1) {
+    const [flash25] = ordered.splice(flash25Index, 1);
+    ordered.splice(1, 0, flash25);
+  }
+  return ordered;
 }
 
 type ModelAttemptFailure = {
-  provider: "gemini" | "openrouter";
+  provider: "mistral" | "groq" | "gemini" | "openrouter";
   modelId: string;
   status: number | null;
   reason: string;
@@ -266,6 +282,8 @@ function failureMessage(failure: ModelAttemptFailure): string {
   const modelText = `النموذج: ${failure.modelId}`;
   let message: string;
   if (failure.timedOut) message = "انتهت مهلة قراءة الملف (Timeout)";
+  else if (failure.provider === "mistral") message = `فشل Mistral OCR (${failure.status ?? "Error"})`;
+  else if (failure.provider === "groq") message = `فشل Groq AI (${failure.status ?? "Error"})`;
   else if (failure.provider === "openrouter") message = `فشل مزود القراءة الاحتياطي (${failure.status ?? "Timeout"})`;
   else if (failure.status === 401 || failure.status === 403) message = `مفتاح Gemini غير صالح (${failure.status})`;
   else if (failure.status === 429) message = "تم استهلاك حد القراءة المجاني (429)";
@@ -857,15 +875,433 @@ async function extractWithGemini(params: {
   }
 }
 
+function configuredMistralApiKey(): string | null {
+  const key = process.env.MISTRAL_API_KEY?.trim() || "";
+  if (!key || key.toLowerCase().includes("your-mistral")) return null;
+  return key;
+}
+
+function configuredGroqApiKey(): string | null {
+  const key = process.env.GROQ_API_KEY?.trim() || "";
+  if (!key || key.toLowerCase().includes("your-groq")) return null;
+  return key;
+}
+
+async function extractMarkdownWithMistralOcr(params: {
+  apiKey: string;
+  buffer: Buffer;
+  mimeType: string;
+  parentSignal: AbortSignal;
+  failures: ModelAttemptFailure[];
+}): Promise<{ markdown: string; ocrModel: string }> {
+  const ocrModel = process.env.MISTRAL_OCR_MODEL?.trim() || DEFAULT_MISTRAL_OCR_MODEL;
+  const isPdf = params.mimeType === "application/pdf";
+  const base64 = params.buffer.toString("base64");
+  const document = isPdf
+    ? { type: "document_url", document_url: `data:application/pdf;base64,${base64}` }
+    : { type: "image_url", image_url: `data:${params.mimeType};base64,${base64}` };
+
+  const request = createTimeoutSignal(params.parentSignal, MISTRAL_OCR_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetch("https://api.mistral.ai/v1/ocr", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: request.signal,
+        body: JSON.stringify({
+          model: ocrModel,
+          document,
+          include_image_base64: false,
+        }),
+      });
+    } catch (error) {
+      const timedOut = request.timedOut();
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: ocrModel,
+        status: null,
+        reason: timedOut
+          ? `request timed out after ${MISTRAL_OCR_TIMEOUT_MS} ms`
+          : error instanceof Error ? error.message : "Mistral OCR request failed",
+        responseBodySnippet: "(no HTTP response)",
+        timedOut,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const responseText = await readResponseBody(response);
+    if (request.timedOut()) {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: ocrModel,
+        status: response.status,
+        reason: `request timed out after ${MISTRAL_OCR_TIMEOUT_MS} ms`,
+        responseBodySnippet: responseBodySnippet(responseText),
+        timedOut: true,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const snippet = responseBodySnippet(responseText);
+    if (!response.ok) {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: ocrModel,
+        status: response.status,
+        reason: statusReason(response.status, responseReason(responseText)),
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    let payload: { pages?: Array<{ markdown?: string; text?: string }> };
+    try {
+      payload = JSON.parse(responseText) as { pages?: Array<{ markdown?: string; text?: string }> };
+    } catch {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: ocrModel,
+        status: response.status,
+        reason: "invalid JSON response from Mistral OCR",
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const markdown = (payload.pages || [])
+      .map((page) => page.markdown || page.text || "")
+      .filter((chunk) => chunk.trim().length > 0)
+      .join("\n\n---\n\n")
+      .trim();
+
+    if (!markdown) {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: ocrModel,
+        status: response.status,
+        reason: "Mistral OCR returned empty document text",
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    return { markdown, ocrModel };
+  } finally {
+    request.dispose();
+  }
+}
+
+async function structureTextWithMistral(params: {
+  apiKey: string;
+  systemPrompt: string;
+  userPrompt: string;
+  parentSignal: AbortSignal;
+  failures: ModelAttemptFailure[];
+}): Promise<{ rawText: string; status: number; snippet: string; textModel: string }> {
+  const textModel = process.env.MISTRAL_TEXT_MODEL?.trim() || DEFAULT_MISTRAL_TEXT_MODEL;
+  const request = createTimeoutSignal(params.parentSignal, MISTRAL_TEXT_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetch("https://api.mistral.ai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: request.signal,
+        body: JSON.stringify({
+          model: textModel,
+          temperature: 0.1,
+          max_tokens: 8192,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: params.systemPrompt },
+            { role: "user", content: params.userPrompt },
+          ],
+        }),
+      });
+    } catch (error) {
+      const timedOut = request.timedOut();
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: textModel,
+        status: null,
+        reason: timedOut
+          ? `request timed out after ${MISTRAL_TEXT_TIMEOUT_MS} ms`
+          : error instanceof Error ? error.message : "Mistral chat request failed",
+        responseBodySnippet: "(no HTTP response)",
+        timedOut,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const responseText = await readResponseBody(response);
+    if (request.timedOut()) {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: textModel,
+        status: response.status,
+        reason: `request timed out after ${MISTRAL_TEXT_TIMEOUT_MS} ms`,
+        responseBodySnippet: responseBodySnippet(responseText),
+        timedOut: true,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const snippet = responseBodySnippet(responseText);
+    if (!response.ok) {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: textModel,
+        status: response.status,
+        reason: statusReason(response.status, responseReason(responseText)),
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    let payload: { choices?: Array<{ message?: { content?: string } }> };
+    try {
+      payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> };
+    } catch {
+      const failure: ModelAttemptFailure = {
+        provider: "mistral",
+        modelId: textModel,
+        status: response.status,
+        reason: "invalid JSON response from Mistral",
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(params.failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const rawText = payload.choices?.[0]?.message?.content || "";
+    return { rawText, status: response.status, snippet, textModel };
+  } finally {
+    request.dispose();
+  }
+}
+
+async function extractWithMistral(params: {
+  buffer: Buffer;
+  mimeType: string;
+}): Promise<{ data: ExtractedCompanyData; modeUsed: "mistral-ocr"; modelUsed: string }> {
+  const apiKey = configuredMistralApiKey();
+  if (!apiKey) {
+    throw new Error("MISTRAL_API_KEY is not configured.");
+  }
+
+  const failures: ModelAttemptFailure[] = [];
+  const controller = new AbortController();
+  const totalTimeout = setTimeout(() => controller.abort(new Error("Mistral OCR timeout")), 50_000);
+  try {
+    const isDocx = params.mimeType === DOCX_MIME_TYPE;
+    let documentText: string;
+    let modelUsedPrefix = "";
+    if (isDocx) {
+      documentText = await extractDocxText(params.buffer);
+    } else {
+      const ocrResult = await extractMarkdownWithMistralOcr({
+        apiKey,
+        buffer: params.buffer,
+        mimeType: params.mimeType,
+        parentSignal: controller.signal,
+        failures,
+      });
+      documentText = ocrResult.markdown;
+      modelUsedPrefix = `${ocrResult.ocrModel} + `;
+    }
+
+    const { rawText, status, snippet, textModel } = await structureTextWithMistral({
+      apiKey,
+      systemPrompt: SYSTEM_PROMPT,
+      userPrompt: `استخرج بيانات الشركة من النص المستخرج من المستند بدقة وبصيغة JSON:\n\n${documentText}`,
+      parentSignal: controller.signal,
+      failures,
+    });
+
+    const data = await parseAndValidateOutput(rawText, "mistral", textModel, status, failures, snippet);
+    return { data, modeUsed: "mistral-ocr", modelUsed: `${modelUsedPrefix}${textModel}` };
+  } finally {
+    clearTimeout(totalTimeout);
+  }
+}
+
+async function extractWithGroq(params: {
+  buffer: Buffer;
+  mimeType: string;
+}): Promise<{ data: ExtractedCompanyData; modeUsed: "groq-ocr"; modelUsed: string }> {
+  const apiKey = configuredGroqApiKey();
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY is not configured.");
+  }
+
+  const failures: ModelAttemptFailure[] = [];
+  const controller = new AbortController();
+  const request = createTimeoutSignal(controller.signal, GROQ_TIMEOUT_MS);
+  const isImage = params.mimeType.startsWith("image/");
+  const model = isImage
+    ? process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL
+    : process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL;
+
+  try {
+    let content: string | Array<Record<string, unknown>>;
+    if (params.mimeType === DOCX_MIME_TYPE) {
+      const docxText = await extractDocxText(params.buffer);
+      content = `استخرج بيانات الشركة من النص المستخرج من ملف Word بدقة وبصيغة JSON:\n\n${docxText}`;
+    } else if (isImage) {
+      content = [
+        {
+          type: "text",
+          text: "افحص كل تفاصيل السجل التجاري أو عقد التأسيس المرفق من أعلى إلى أسفل واستخرج كل البيانات المقروءة بدقة بصيغة JSON.",
+        },
+        {
+          type: "image_url",
+          image_url: { url: `data:${params.mimeType};base64,${params.buffer.toString("base64")}` },
+        },
+      ];
+    } else if (params.mimeType === "application/pdf") {
+      const pdfText = await extractPdfText(params.buffer);
+      content = `استخرج بيانات الشركة من النص المستخرج من ملف PDF بدقة وبصيغة JSON:\n\n${pdfText}`;
+    } else {
+      throw new Error(`Unsupported Groq OCR input type: ${params.mimeType}`);
+    }
+
+    let response: Response;
+    try {
+      response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: request.signal,
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          max_tokens: 8192,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content },
+          ],
+        }),
+      });
+    } catch (error) {
+      const timedOut = request.timedOut();
+      const failure: ModelAttemptFailure = {
+        provider: "groq",
+        modelId: model,
+        status: null,
+        reason: timedOut
+          ? `request timed out after ${GROQ_TIMEOUT_MS} ms`
+          : error instanceof Error ? error.message : "Groq request failed",
+        responseBodySnippet: "(no HTTP response)",
+        timedOut,
+      };
+      logModelFailure(failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const responseText = await readResponseBody(response);
+    if (request.timedOut()) {
+      const failure: ModelAttemptFailure = {
+        provider: "groq",
+        modelId: model,
+        status: response.status,
+        reason: `request timed out after ${GROQ_TIMEOUT_MS} ms`,
+        responseBodySnippet: responseBodySnippet(responseText),
+        timedOut: true,
+      };
+      logModelFailure(failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const snippet = responseBodySnippet(responseText);
+    if (!response.ok) {
+      const failure: ModelAttemptFailure = {
+        provider: "groq",
+        modelId: model,
+        status: response.status,
+        reason: statusReason(response.status, responseReason(responseText)),
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    let payload: { choices?: Array<{ message?: { content?: string } }> };
+    try {
+      payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> };
+    } catch {
+      const failure: ModelAttemptFailure = {
+        provider: "groq",
+        modelId: model,
+        status: response.status,
+        reason: "invalid JSON response from Groq",
+        responseBodySnippet: snippet,
+      };
+      logModelFailure(failures, failure);
+      throw new Error(failureMessage(failure));
+    }
+
+    const rawText = payload.choices?.[0]?.message?.content || "";
+    const data = await parseAndValidateOutput(rawText, "groq", model, response.status, failures, snippet);
+    return { data, modeUsed: "groq-ocr", modelUsed: model };
+  } finally {
+    request.dispose();
+  }
+}
+
 export async function extractCompanyWithLocalAI(params: {
   buffer: Buffer;
   mimeType: string;
 }): Promise<{
   data: ExtractedCompanyData;
-  modeUsed: "gemini-cloud" | "ollama-vision" | "ollama-text";
+  modeUsed: "mistral-ocr" | "groq-ocr" | "gemini-cloud" | "ollama-vision" | "ollama-text";
   modelUsed?: string;
 }> {
-  return extractWithGemini(params);
+  const hasMistral = Boolean(configuredMistralApiKey());
+  const hasGroq = Boolean(configuredGroqApiKey());
+  const hasGeminiOrOpenRouter = configuredGeminiApiKeys().length > 0 || Boolean(process.env.OPENROUTER_API_KEY?.trim());
+  let lastError: unknown;
+
+  if (hasMistral) {
+    try {
+      return await extractWithMistral(params);
+    } catch (error) {
+      lastError = error;
+      if (!hasGroq && !hasGeminiOrOpenRouter) throw error;
+    }
+  }
+
+  if (hasGroq) {
+    try {
+      return await extractWithGroq(params);
+    } catch (error) {
+      lastError = error;
+      if (!hasGeminiOrOpenRouter) throw error;
+    }
+  }
+
+  if (hasGeminiOrOpenRouter || (!hasMistral && !hasGroq)) {
+    return await extractWithGemini(params);
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("تعذرت قراءة المستند عبر كافة مزودي القراءة.");
 }
 
 export async function generateStructuredJsonWithGemini(params: {
@@ -875,7 +1311,47 @@ export async function generateStructuredJsonWithGemini(params: {
   mimeType?: string;
   maxOutputTokens?: number;
 }): Promise<{ data: unknown; modelUsed: string }> {
+  const mistralKey = configuredMistralApiKey();
   const apiKeys = configuredGeminiApiKeys();
+
+  if (mistralKey) {
+    const failures: ModelAttemptFailure[] = [];
+    const controller = new AbortController();
+    const totalTimeout = setTimeout(() => controller.abort(new Error("Mistral structured timeout")), 45_000);
+    try {
+      let prompt = params.userPrompt;
+      let ocrPrefix = "";
+      if (params.buffer && params.mimeType) {
+        if (params.mimeType === DOCX_MIME_TYPE) {
+          const docxText = await extractDocxText(params.buffer);
+          prompt = `${params.userPrompt}\n\nالنص المستخرج من المستند:\n${docxText}`;
+        } else {
+          const { markdown, ocrModel } = await extractMarkdownWithMistralOcr({
+            apiKey: mistralKey,
+            buffer: params.buffer,
+            mimeType: params.mimeType,
+            parentSignal: controller.signal,
+            failures,
+          });
+          ocrPrefix = `${ocrModel} + `;
+          prompt = `${params.userPrompt}\n\nالنص المستخرج من المستند:\n${markdown}`;
+        }
+      }
+      const { rawText, textModel } = await structureTextWithMistral({
+        apiKey: mistralKey,
+        systemPrompt: params.systemPrompt,
+        userPrompt: prompt,
+        parentSignal: controller.signal,
+        failures,
+      });
+      return { data: parseStrictJsonFromLlm(rawText), modelUsed: `${ocrPrefix}${textModel}` };
+    } catch (error) {
+      if (apiKeys.length === 0) throw error;
+    } finally {
+      clearTimeout(totalTimeout);
+    }
+  }
+
   if (apiKeys.length === 0) {
     throw new Error("مفتاح GEMINI_API_KEY غير مضبوط في إعدادات الخادم.");
   }

@@ -7,6 +7,8 @@ import { GuidedUploadZone } from "@/components/ui/GuidedUploadZone";
 import { OcrProgressStepper } from "@/components/ui/OcrProgressStepper";
 
 const MODE_LABELS: Record<string, string> = {
+  "mistral-ocr": "تمت القراءة بدقة عبر Mistral OCR",
+  "groq-ocr": "تمت القراءة عبر Groq AI",
   "gemini-cloud": "تمت القراءة بنجاح عبر",
 };
 
@@ -79,9 +81,9 @@ export function OcrSplitView({ onExtracted }: { onExtracted: (data: ExtractedCom
     <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Cpu className="w-5 h-5 text-amber-600" />
+          <Cpu className="w-5 h-5 text-blue-700" />
           <div>
-            <h2 className="text-sm font-bold text-slate-900">القراءة الذكية للمستندات عبر Gemini</h2>
+            <h2 className="text-sm font-bold text-slate-900">القراءة الذكية للمستندات (OCR)</h2>
             <p className="text-xs text-slate-500">ارفع صورة أو PDF أو Word للسجل التجاري أو عقد التأسيس لملء الحقول تلقائياً ومراجعتها</p>
           </div>
         </div>
