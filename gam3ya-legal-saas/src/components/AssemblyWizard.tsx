@@ -1073,7 +1073,7 @@ export function AssemblyWizard({
   return (
     <div dir="rtl" className="space-y-5">
       {/* Clickable 4-Step Horizontal Stepper */}
-      <div className="sticky top-14 z-20 space-y-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-sm backdrop-blur lg:top-2">
+      <div className="sticky top-[72px] z-20 space-y-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-sm backdrop-blur">
         <nav aria-label="مراحل إنشاء الجمعية" className="flex gap-1.5">
           {([1, 2, 3, 4] as const).map((stepNum) => {
             const active = activeStep === stepNum;
@@ -2560,7 +2560,7 @@ export function AssemblyWizard({
 
         {/* Clean Concise Right Sticky Compliance Panel */}
         <aside className="lg:col-span-4">
-          <div className="max-h-[calc(100vh-3rem)] space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:sticky lg:top-6">
+          <div className="max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:sticky lg:top-20">
             <section className="space-y-3 border-b border-slate-100 pb-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

@@ -415,7 +415,7 @@ export function IncorporationWizard({ initialId, initialData }: {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-4">
-        <div className="sticky top-2 z-20 space-y-1.5 rounded-2xl border border-slate-200 bg-slate-100/95 p-1.5 shadow-sm backdrop-blur">
+        <div className="sticky top-[72px] z-20 space-y-1.5 rounded-2xl border border-slate-200 bg-slate-100/95 p-1.5 shadow-sm backdrop-blur">
           <nav aria-label="مراحل التأسيس" className="flex gap-1">
             {stepLabel(1, "الكيان والبيانات")} {stepLabel(2, "رأس المال")} {stepLabel(3, "الأطراف والإدارة")} {stepLabel(4, "الفحص والحزمة")}
           </nav>
@@ -633,7 +633,7 @@ export function IncorporationWizard({ initialId, initialData }: {
         </div>
       </div>
 
-      <aside className="sticky top-20 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <aside className="lg:sticky lg:top-20 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
           <p className="text-xs font-bold text-slate-500">ملخص التأسيس</p>
           <h2 className="mt-1 text-sm font-extrabold text-slate-900">{ENTITY_CARDS.find((card) => card.type === data.entityType)?.title}</h2>

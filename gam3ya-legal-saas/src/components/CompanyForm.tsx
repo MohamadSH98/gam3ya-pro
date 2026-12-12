@@ -731,7 +731,7 @@ export function CompanyForm() {
         </div>
       </form>
 
-      <aside className="order-first space-y-4 lg:sticky lg:top-6 lg:order-last lg:col-span-5 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
+      <aside className="order-first space-y-4 lg:sticky lg:top-20 lg:order-last lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
         <OcrSplitView onExtracted={applyOcrData} />
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
           <h3 className="mb-3 text-sm font-extrabold text-slate-900">إرشادات القراءة والمراجعة</h3>
