@@ -7,7 +7,6 @@ import {
   Building2,
   ChevronDown,
   CreditCard,
-  FilePlus2,
   FileStack,
   FlaskConical,
   Landmark,
@@ -26,7 +25,6 @@ const WORKSPACE_TABS = [
   { href: "/companies", label: "شركاتي", icon: Building2 },
   { href: "/assemblies/new", label: "كتابة الجمعيات", icon: PlusCircle },
   { href: "/assemblies", label: "سجل الجمعيات", icon: FileStack },
-  { href: "/incorporations", label: "ملفات التأسيس", icon: FilePlus2 },
   BILLING_TAB,
   { href: "/settings", label: "ثوابت المكتب والأمان", icon: ShieldCheck },
 ];

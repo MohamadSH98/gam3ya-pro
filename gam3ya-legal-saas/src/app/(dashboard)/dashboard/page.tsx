@@ -27,14 +27,12 @@ export default async function DashboardHomePage() {
   const [
     companiesCountRes,
     assembliesCountRes,
-    incorporationsCountRes,
     recentCompaniesRes,
     recentLogsRes,
     firmRes,
   ] = await Promise.all([
     auth.supabase.from("companies").select("id", { count: "exact", head: true }),
     auth.supabase.from("assemblies").select("id", { count: "exact", head: true }),
-    auth.supabase.from("incorporations").select("id", { count: "exact", head: true }),
     auth.supabase
       .from("companies")
       .select("id, name_ar, company_type, register_number, register_office")
@@ -61,7 +59,6 @@ export default async function DashboardHomePage() {
 
   const companyCount = companiesCountRes.count ?? 0;
   const assemblyCount = assembliesCountRes.count ?? 0;
-  const incorporationCount = incorporationsCountRes.count ?? 0;
   const recentCompanies = recentCompaniesRes.data || [];
   const greetingName = cleanGreetingName(auth.profile.full_name);
 
@@ -103,7 +100,7 @@ export default async function DashboardHomePage() {
       />
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Link
           href="/companies"
           className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
@@ -128,19 +125,6 @@ export default async function DashboardHomePage() {
             {assemblyCount}
           </p>
           <p className="mt-1 text-xs font-semibold text-slate-500">جمعية تم توليدها</p>
-        </Link>
-
-        <Link
-          href="/incorporations"
-          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-colors hover:border-blue-300"
-        >
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-            <FilePlus2 className="h-5 w-5" />
-          </div>
-          <p className="text-2xl font-extrabold tabular-nums text-slate-900 sm:text-3xl">
-            {incorporationCount}
-          </p>
-          <p className="mt-1 text-xs font-semibold text-slate-500">ملف تأسيس مسجل</p>
         </Link>
 
         <Link

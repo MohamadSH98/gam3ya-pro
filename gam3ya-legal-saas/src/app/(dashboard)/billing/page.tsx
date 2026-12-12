@@ -37,7 +37,7 @@ export default async function BillingPage() {
           <p className="text-xs font-extrabold tracking-wide text-emerald-800">فترة الإطلاق المفتوحة · 90 يوماً</p>
           <h2 className="mt-2 text-2xl font-extrabold text-slate-900">ثلاثة أشهر مجانية من الوصول الكامل</h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-            جميع خصائص المنصة متاحة بلا حدود طوال فترة الإطلاق المجانية، بما في ذلك الشركات والجمعيات وملفات التأسيس وقراءة المستندات.
+            جميع خصائص المنصة متاحة بلا حدود طوال فترة الإطلاق المجانية، بما في ذلك إدارة الشركات، وكتابة وتوليد الجمعيات العامة، وقراءة المستندات بالذكاء الاصطناعي.
           </p>
           <p className="mt-4 inline-flex rounded-full bg-white px-4 py-2 text-sm font-extrabold text-emerald-800 ring-1 ring-emerald-200">
             متبقي {quota.remainingDays.toLocaleString("ar-EG")} يومًا

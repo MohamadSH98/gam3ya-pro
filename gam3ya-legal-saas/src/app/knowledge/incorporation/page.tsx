@@ -14,11 +14,11 @@ import {
 } from "@/lib/legal/knowledge-base";
 import {
   AlertTriangle,
-  ArrowLeft,
   Building,
   Building2,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileCheck2,
   ListOrdered,
   Scale,
@@ -52,18 +52,18 @@ export default function IncorporationKnowledgePage() {
               </span>
               <h1 className="text-2xl font-extrabold sm:text-3xl">دليل تأسيس الشركات في مصر</h1>
               <p className="text-sm leading-relaxed text-slate-300">
-                دليل شامل لـ 6 أشكال شركات (باستثناء التوصية بالأسهم): الخصائص، خطوات البوابة ومركز
-                خدمات المستثمرين، المستندات الثابتة وحسب الحالة، رسوم قانون 72/2017 مقابل 159/1981،
-                وضوابط الحصة العينية بالقرار 457 لسنة 2026.
+                دليل مرجعي شامل لـ 6 أشكال شركات (باستثناء التوصية بالأسهم) — يتم التأسيس إلكترونياً مباشرة عبر بوابة الهيئة العامة للاستثمار (GAFI)، ويوفر لك الدليل الخطوات والمستندات والرسوم وضوابط الحصة العينية بالقرار 457 لسنة 2026.
               </p>
             </div>
-            <Link
-              href="/incorporations/new"
+            <a
+              href="https://www.gafi.gov.eg"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-blue-900 shadow-lg transition-colors hover:bg-blue-50"
             >
-              <span>ابدأ معالج التأسيس الآلي</span>
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+              <span>البوابة الإلكترونية لهيئة الاستثمار (GAFI)</span>
+              <ExternalLink className="h-4 w-4" />
+            </a>
           </div>
         </section>
 

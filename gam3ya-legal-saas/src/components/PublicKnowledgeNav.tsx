@@ -10,7 +10,6 @@ import {
   ChevronDown,
   CreditCard,
   Factory,
-  FilePlus2,
   FileStack,
   FlaskConical,
   Home,
@@ -52,7 +51,6 @@ const WORKSPACE_QUICK_LINKS = [
   { href: "/companies", label: "شركاتي", icon: Building2 },
   { href: "/assemblies/new", label: "كتابة الجمعيات", icon: PlusCircle },
   { href: "/assemblies", label: "سجل الجمعيات", icon: FileStack },
-  { href: "/incorporations", label: "ملفات التأسيس", icon: FilePlus2 },
   BILLING_NAV_ITEM,
   { href: "/settings", label: "ثوابت المكتب والأمان", icon: ShieldCheck },
 ];
@@ -133,7 +131,7 @@ export function PublicKnowledgeNav({
         let firmName = "مكتب المحاماة";
 
         const { data: profile } = await supabase
-          .from("profiles")
+          .from("users")
           .select("full_name, role, firm_id")
           .eq("id", user.id)
           .maybeSingle();
@@ -202,7 +200,6 @@ export function PublicKnowledgeNav({
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/companies") ||
     pathname.startsWith("/assemblies") ||
-    pathname.startsWith("/incorporations") ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/billing") ||
     pathname.startsWith("/admin") ||
