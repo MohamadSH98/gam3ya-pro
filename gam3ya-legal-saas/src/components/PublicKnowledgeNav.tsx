@@ -62,10 +62,10 @@ export function PublicKnowledgeNav({ dark: _dark = false }: { dark?: boolean }) 
               <Scale className="h-4.5 w-4.5 text-white" />
             </div>
             <div>
-              <span className="block text-lg font-extrabold leading-none tracking-tight text-slate-900">
+              <span className="block text-lg font-extrabold leading-snug tracking-tight text-slate-900">
                 جمعياتي
               </span>
-              <span className="mt-0.5 hidden text-[11px] font-medium text-slate-500 sm:block">
+              <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
                 منصة محامي الشركات وإجراءات هيئة الاستثمار
               </span>
             </div>

@@ -101,10 +101,10 @@ export function Sidebar({
             <Scale className="h-4.5 w-4.5 text-white" />
           </div>
           <div className="min-w-0">
-            <span className="block text-base font-extrabold leading-none text-slate-900">
+            <span className="block text-base font-extrabold leading-snug text-slate-900">
               جمعياتي
             </span>
-            <span className="mt-1 block truncate text-[11px] font-medium text-slate-500">
+            <span className="block truncate text-[11px] font-medium text-slate-500">
               {firmName}
             </span>
           </div>
@@ -119,9 +119,9 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
+      <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3.5">
         <div className="space-y-1">
-          <p className="px-3 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+          <p className="px-3 text-[11px] font-bold text-slate-400">
             مساحة العمل
           </p>
           {regularNavItems.map((item) => {
@@ -136,10 +136,10 @@ export function Sidebar({
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs transition-all sm:text-[13px]",
+                  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] leading-5 transition-all",
                   active
                     ? "border border-blue-200 bg-blue-50 font-bold text-blue-700 shadow-sm"
-                    : "border border-transparent font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                    : "border border-transparent font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                 )}
               >
                 <Icon
@@ -155,11 +155,11 @@ export function Sidebar({
         </div>
 
         <details open className="group border-t border-slate-100 pt-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[10px] font-extrabold text-slate-400 [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[11px] font-bold text-slate-400 [&::-webkit-details-marker]:hidden">
             <span>الدليل القانوني</span>
             <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
           </summary>
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             {KB_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -169,23 +169,23 @@ export function Sidebar({
                   href={item.href}
                   onClick={() => setOpen(false)}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs transition-all",
+                    "flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] leading-5 transition-all",
                     active
-                      ? "bg-blue-50 font-bold text-blue-700"
-                      : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                      ? "border border-blue-200 bg-blue-50 font-bold text-blue-700 shadow-sm"
+                      : "border border-transparent font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                   )}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
                       className={cn(
-                        "h-3.5 w-3.5 shrink-0",
+                        "h-4 w-4 shrink-0",
                         active ? "text-blue-700" : "text-slate-400",
                       )}
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.badge && (
-                    <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                       {item.badge}
                     </span>
                   )}
@@ -197,11 +197,11 @@ export function Sidebar({
 
         {isAdmin && adminNavItems.length > 0 && (
           <details className="group border-t border-slate-100 pt-3">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[10px] font-extrabold text-slate-400 [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3 pb-1.5 text-[11px] font-bold text-slate-400 [&::-webkit-details-marker]:hidden">
               <span>أدوات الإدارة</span>
               <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {adminNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -211,15 +211,15 @@ export function Sidebar({
                     href={item.href}
                     onClick={() => setOpen(false)}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition-all",
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] leading-5 transition-all",
                       active
-                        ? "bg-blue-50 font-bold text-blue-700"
-                        : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                        ? "border border-blue-200 bg-blue-50 font-bold text-blue-700 shadow-sm"
+                        : "border border-transparent font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                     )}
                   >
                     <Icon
                       className={cn(
-                        "h-3.5 w-3.5 shrink-0",
+                        "h-4 w-4 shrink-0",
                         active ? "text-blue-700" : "text-slate-400",
                       )}
                     />
@@ -271,10 +271,10 @@ export function Sidebar({
             <Scale className="h-4 w-4 text-white" />
           </div>
           <div className="min-w-0">
-            <span className="block text-sm font-extrabold leading-none text-slate-900">
+            <span className="block text-sm font-extrabold leading-snug text-slate-900">
               جمعياتي
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-slate-500">{firmName}</span>
+            <span className="block truncate text-[11px] text-slate-500">{firmName}</span>
           </div>
         </Link>
         <button

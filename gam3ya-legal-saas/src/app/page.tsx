@@ -22,21 +22,21 @@ export default function LandingPage() {
       <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-white via-blue-50/40 to-slate-50 py-12 sm:py-16 lg:py-20">
         <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-full max-w-3xl -translate-x-1/2 rounded-full bg-blue-100/70 blur-3xl" />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="space-y-6 text-center lg:col-span-7 lg:text-right">
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-blue-800">
+        <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12">
+          <div className="min-w-0 space-y-6 text-center lg:col-span-7 lg:text-right">
+            <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-center text-xs font-bold leading-relaxed text-blue-800 sm:rounded-full">
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-600" />
               <span>مصمم خصيصاً لمحامي الشركات ومكاتب المحاسبة في مصر</span>
             </div>
 
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+            <h1 className="text-2xl font-extrabold leading-[1.35] tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
               جهّز ملفات الجمعيات العامة
-              <span className="mt-2 block bg-gradient-to-l from-blue-700 to-indigo-600 bg-clip-text text-transparent">
+              <span className="mt-1 block bg-gradient-to-l from-blue-700 to-indigo-600 bg-clip-text pb-2 pt-1 leading-[1.45] text-transparent">
                 في دقائق بدل ساعات
               </span>
             </h1>
 
-            <p className="mx-auto max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg lg:mx-0">
+            <p className="mx-auto max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base lg:mx-0 lg:text-lg">
               منصة قانونية متكاملة لمكاتب المحاماة لتوليد مستندات التأسيس والجمعيات العامة
               العادية وغير العادية بصياغة منضبطة وفق قانون 159 لسنة 1981 وقانون 72 لسنة 2017، مع
               فحص تلقائي للغرف الصناعية والنصاب والاستعلام الأمني.
@@ -59,25 +59,25 @@ export default function LandingPage() {
               </Link>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-2 text-xs font-semibold text-slate-600 lg:justify-start">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-2 text-xs font-semibold text-slate-600 lg:justify-start">
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 مجاني بالكامل في الإطلاق
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 قانون 159/1981 وقانون 72/2017
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 تشفير AES-256 + 2FA
               </span>
             </div>
           </div>
 
           {/* Interactive Preview Card */}
-          <div className="lg:col-span-5">
-            <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xl shadow-slate-200/60 sm:p-6">
+          <div className="min-w-0 lg:col-span-5">
+            <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xl shadow-slate-200/60 sm:p-6">
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -108,9 +108,11 @@ export default function LandingPage() {
                 ].map((item, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
                   >
-                    <span className="truncate text-xs font-medium text-slate-700">{item}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">
+                      {item}
+                    </span>
                     <span className="shrink-0 text-[11px] font-bold text-emerald-700">
                       جاهز ✓
                     </span>
